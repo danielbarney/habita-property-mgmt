@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   onAuthStateChanged,
@@ -67,6 +68,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const navigate = useNavigate();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [userProperties, setUserProperties] = useState<PropertySummary[]>([]);
@@ -314,8 +316,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNeedsEmailVerification(false);
     setConnectionError(null);
     setAnalyticsUserContext({ role: null, propertyId: null });
+    navigate('/', { replace: true });
     await firebaseSignOut(auth);
-  }, []);
+  }, [navigate]);
 
   const refreshUserProperties = useCallback(async () => {
     if (!profile) return;

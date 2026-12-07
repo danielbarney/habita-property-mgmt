@@ -759,16 +759,18 @@ export const CommunityRequestsPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm text-left">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed md:table-auto text-sm text-left">
               <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Solicitud</th>
-                  <th className="px-5 py-3">Unidad</th>
-                  <th className="px-5 py-3">Participación</th>
-                  <th className="px-5 py-3">Estado</th>
-                  <th className="px-5 py-3 text-right">Fecha</th>
-                  <th className="px-4 py-3 w-10" aria-label="Seleccionar" />
+                  <th className="px-3.5 sm:px-5 py-3">Solicitud</th>
+                  <th className="hidden md:table-cell px-4 lg:px-5 py-3">Unidad</th>
+                  <th className="hidden lg:table-cell px-5 py-3">Participación</th>
+                  <th className="px-2.5 sm:px-5 py-3 w-24 sm:w-28 md:w-auto text-right md:text-left">
+                    Estado
+                  </th>
+                  <th className="hidden lg:table-cell px-5 py-3 text-right">Fecha</th>
+                  <th className="pl-1 pr-3 sm:px-4 py-3 w-8 sm:w-10" aria-label="Seleccionar" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -796,8 +798,8 @@ export const CommunityRequestsPage: React.FC = () => {
                         isSelected ? 'bg-slate-100/90' : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="px-5 py-3.5 max-w-md">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <td className="px-3.5 sm:px-5 py-3.5 md:max-w-md">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                           <span
                             className={`truncate ${
                               isSelected
@@ -820,14 +822,23 @@ export const CommunityRequestsPage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 truncate">
+                        <div className="md:hidden text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                          Unidad {req.unitNumber}
+                          {req.pollEnabled ? ` · ${voteCount} v.` : ''}
+                          {` · ${commentCount} com.`} · {formatShortDate(req.createdAt)}
+                        </div>
+                        <div className="hidden md:block text-xs text-slate-500 mt-0.5 truncate">
                           Propuesto por {req.createdByName}
+                          <span className="lg:hidden tabular-nums">
+                            {req.pollEnabled ? ` · ${voteCount} votos` : ''} · {commentCount} com. ·{' '}
+                            {formatShortDate(req.createdAt)}
+                          </span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap font-mono tabular-nums text-xs text-slate-700">
+                      <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 whitespace-nowrap font-mono tabular-nums text-xs text-slate-700">
                         Unidad {req.unitNumber}
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-500 font-mono tabular-nums">
+                      <td className="hidden lg:table-cell px-5 py-3.5 whitespace-nowrap text-xs text-slate-500 font-mono tabular-nums">
                         <div className="space-y-0.5 leading-snug">
                           {req.pollEnabled && (
                             <div className="text-slate-700">
@@ -840,14 +851,14 @@ export const CommunityRequestsPage: React.FC = () => {
                         </div>
                       </td>
                       <td
-                        className={`px-5 py-3.5 whitespace-nowrap text-xs ${statusText[req.status]}`}
+                        className={`px-2.5 sm:px-5 py-3.5 whitespace-nowrap text-xs text-right md:text-left ${statusText[req.status]}`}
                       >
                         {REQUEST_STATUS_LABEL[req.status]}
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
+                      <td className="hidden lg:table-cell px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
                         {formatShortDate(req.createdAt)}
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-400">
+                      <td className="pl-1 pr-3 sm:px-4 py-3.5 text-right text-slate-400">
                         {isSelected ? (
                           <ChevronDown className="h-4 w-4 text-slate-900 inline-block" />
                         ) : (
@@ -862,7 +873,7 @@ export const CommunityRequestsPage: React.FC = () => {
           </div>
           {!selectedRequest && (
             <p className="text-xs text-slate-500 px-1">
-              Haz clic en cualquier fila de la tabla para ver detalles, votar o comentar.
+              Toca cualquier fila de la tabla para ver detalles, votar o comentar.
             </p>
           )}
         </div>

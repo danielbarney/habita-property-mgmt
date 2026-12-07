@@ -357,15 +357,17 @@ export const AnnouncementsPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm text-left">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed md:table-auto text-sm text-left">
               <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Aviso</th>
-                  <th className="px-5 py-3">Publicado por</th>
-                  <th className="px-5 py-3">Estado</th>
-                  <th className="px-5 py-3 text-right">Fecha</th>
-                  <th className="px-4 py-3 w-10" aria-label="Seleccionar" />
+                  <th className="px-3.5 sm:px-5 py-3">Aviso</th>
+                  <th className="hidden md:table-cell px-4 lg:px-5 py-3">Publicado por</th>
+                  <th className="px-2.5 sm:px-5 py-3 w-22 sm:w-28 md:w-auto text-right md:text-left">
+                    Estado
+                  </th>
+                  <th className="hidden lg:table-cell px-5 py-3 text-right">Fecha</th>
+                  <th className="pl-1 pr-3 sm:px-4 py-3 w-8 sm:w-10" aria-label="Seleccionar" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -387,8 +389,8 @@ export const AnnouncementsPage: React.FC = () => {
                         isSelected ? 'bg-slate-100/90' : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="px-5 py-3.5 max-w-lg">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <td className="px-3.5 sm:px-5 py-3.5 md:max-w-lg">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                           {a.pinned && (
                             <Pin
                               className="h-3.5 w-3.5 shrink-0"
@@ -412,15 +414,21 @@ export const AnnouncementsPage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 truncate max-w-xl">
+                        <div className="md:hidden text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                          {a.authorName} · {formatShortDate(a.createdAt)}
+                        </div>
+                        <div className="hidden md:block text-xs text-slate-500 mt-0.5 truncate max-w-xl">
                           {a.body}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-700">
-                        {a.authorName}
+                      <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 whitespace-nowrap text-xs text-slate-700">
+                        <div>{a.authorName}</div>
+                        <div className="lg:hidden text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                          {formatShortDate(a.createdAt)}
+                        </div>
                       </td>
                       <td
-                        className={`px-5 py-3.5 whitespace-nowrap text-xs ${
+                        className={`px-2.5 sm:px-5 py-3.5 whitespace-nowrap text-xs text-right md:text-left ${
                           a.pinned
                             ? 'text-amber-800 font-semibold'
                             : 'text-slate-600 font-medium'
@@ -428,10 +436,10 @@ export const AnnouncementsPage: React.FC = () => {
                       >
                         {a.pinned ? 'Fijado' : 'Publicado'}
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
+                      <td className="hidden lg:table-cell px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
                         {formatShortDate(a.createdAt)}
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-400">
+                      <td className="pl-1 pr-3 sm:px-4 py-3.5 text-right text-slate-400">
                         {isSelected ? (
                           <ChevronDown className="h-4 w-4 text-slate-900 inline-block" />
                         ) : (
@@ -446,7 +454,7 @@ export const AnnouncementsPage: React.FC = () => {
           </div>
           {!selectedAnnouncement && (
             <p className="text-xs text-slate-500 px-1">
-              Haz clic en cualquier fila de la tabla para leer el comunicado completo.
+              Toca cualquier fila de la tabla para leer el comunicado completo.
             </p>
           )}
         </div>

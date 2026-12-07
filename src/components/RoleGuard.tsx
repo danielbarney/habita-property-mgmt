@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ShieldAlert } from 'lucide-react';
 import { useProperty } from '../contexts/PropertyContext';
 import { formatRole } from '../lib/esLabels';
 import { Role } from '../types/models';
@@ -8,7 +9,7 @@ export const RoleGuard: React.FC<{
   allowedRoles: Role[];
   children: React.ReactNode;
 }> = ({ allowedRoles, children }) => {
-  const { role } = useProperty();
+  const { propertyId, role } = useProperty();
 
   if (!role || !allowedRoles.includes(role)) {
     return (
@@ -19,6 +20,16 @@ export const RoleGuard: React.FC<{
           Tu rol actual en esta propiedad (<span className="font-medium">{formatRole(role)}</span>)
           no tiene permisos para acceder a esta vista de gestión.
         </p>
+        {propertyId && (
+          <Link
+            to={`/p/${propertyId}/dashboard`}
+            replace
+            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver al resumen</span>
+          </Link>
+        )}
       </div>
     );
   }

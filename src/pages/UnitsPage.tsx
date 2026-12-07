@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { Building, Mail, Phone, Plus, Search, Trash2, UserPlus } from 'lucide-react';
+import { Building, ChevronRight, Mail, Phone, Plus, Search, Trash2, UserPlus } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatRole } from '../lib/esLabels';
 import { toFriendlyAppError } from '../lib/friendlyErrors';
 import { useProperty } from '../contexts/PropertyContext';
 import { createUnit, deleteUnit, updateUnitAssignments } from '../services/propertyService';
 import { FIELD_LIMITS, MemberDoc, UnitDoc } from '../types/models';
+import { DetailPanelShell } from '../components/DetailPanelShell';
 
 export const UnitsPage: React.FC = () => {
   const { propertyId, property, member, role, isAdmin, isStaffOrAdmin } = useProperty();
@@ -28,6 +29,7 @@ export const UnitsPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [updatingUnitId, setUpdatingUnitId] = useState<string | null>(null);
+  const [mobileUnitId, setMobileUnitId] = useState<string | null>(null);
 
   const memberUid = member?.uid ?? '';
   const memberUnit = member?.unitNumber ?? '';
@@ -382,6 +384,11 @@ export const UnitsPage: React.FC = () => {
     );
   });
 
+  const mobileSelectedUnit = useMemo(
+    () => (mobileUnitId ? units.find((u) => u.id === mobileUnitId) ?? null : null),
+    [units, mobileUnitId]
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -590,161 +597,222 @@ export const UnitsPage: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
-              <tr>
-                <th className="px-5 py-3">Unidad</th>
-                <th className="px-5 py-3">Piso</th>
-                {!isTenant && <th className="px-5 py-3">Dueño</th>}
-                <th className="px-5 py-3">Inquilino</th>
-                <th className="px-5 py-3 text-right">Cuota mensual</th>
-                {isAdmin && <th className="px-5 py-3 text-right">Eliminar</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredUnits.map((u) => {
-                const hoaAmount = u.monthlyHoaDues ?? u.monthlyRent ?? 0;
-                const syncedOwner = isStaffOrAdmin ? resolveOwnerMember(u) : undefined;
-                const syncedTenant = isStaffOrAdmin ? resolveTenantMember(u) : undefined;
+        <div className="space-y-2">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed md:table-auto text-sm text-left">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
+                <tr>
+                  <th className="px-3.5 sm:px-5 py-3">Unidad</th>
+                  <th className="hidden lg:table-cell px-4 lg:px-5 py-3">Piso</th>
+                  {!isTenant && <th className="hidden md:table-cell px-4 lg:px-5 py-3">Dueño</th>}
+                  <th className="hidden md:table-cell px-4 lg:px-5 py-3">Inquilino</th>
+                  <th className="px-2.5 sm:px-5 py-3 w-28 sm:w-32 md:w-auto text-right">
+                    <span className="md:hidden">Cuota</span>
+                    <span className="hidden md:inline">Cuota mensual</span>
+                  </th>
+                  {isAdmin && (
+                    <th className="hidden md:table-cell px-4 lg:px-5 py-3 text-right">Eliminar</th>
+                  )}
+                  <th className="md:hidden pl-1 pr-3 py-3 w-8" aria-label="Ver detalle" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredUnits.map((u) => {
+                  const hoaAmount = u.monthlyHoaDues ?? u.monthlyRent ?? 0;
+                  const syncedOwner = isStaffOrAdmin ? resolveOwnerMember(u) : undefined;
+                  const syncedTenant = isStaffOrAdmin ? resolveTenantMember(u) : undefined;
 
-                const ownerName = syncedOwner?.name || u.ownerName || '';
-                const ownerEmail = syncedOwner?.email || u.ownerEmail || '';
-                const ownerPhone = syncedOwner?.phone || u.ownerPhone || '';
+                  const ownerName = syncedOwner?.name || u.ownerName || '';
+                  const ownerEmail = syncedOwner?.email || u.ownerEmail || '';
+                  const ownerPhone = syncedOwner?.phone || u.ownerPhone || '';
 
-                const tenantName = syncedTenant?.name || u.residentName || '';
-                const tenantEmail = syncedTenant?.email || u.residentEmail || '';
-                const tenantPhone = syncedTenant?.phone || u.residentPhone || '';
+                  const tenantName = syncedTenant?.name || u.residentName || '';
+                  const tenantEmail = syncedTenant?.email || u.residentEmail || '';
+                  const tenantPhone = syncedTenant?.phone || u.residentPhone || '';
 
-                const currentOwnerSelectValue = syncedOwner?.uid || '';
-                const currentTenantSelectValue = syncedTenant?.uid || '';
-                const ownerNeedsSync = isAdmin && (!u.ownerUid || !syncedOwner);
+                  const currentOwnerSelectValue = syncedOwner?.uid || '';
+                  const currentTenantSelectValue = syncedTenant?.uid || '';
+                  const ownerNeedsSync = isAdmin && (!u.ownerUid || !syncedOwner);
 
-                const tenantOptionsForRow = tenantRoleMembers.filter(
-                  (m) => m.uid !== currentOwnerSelectValue
-                );
-                const extraLegacyTenant =
-                  syncedTenant &&
-                  syncedTenant.role !== 'tenant' &&
-                  syncedTenant.uid !== currentOwnerSelectValue
-                    ? syncedTenant
-                    : null;
+                  const tenantOptionsForRow = tenantRoleMembers.filter(
+                    (m) => m.uid !== currentOwnerSelectValue
+                  );
+                  const extraLegacyTenant =
+                    syncedTenant &&
+                    syncedTenant.role !== 'tenant' &&
+                    syncedTenant.uid !== currentOwnerSelectValue
+                      ? syncedTenant
+                      : null;
 
-                return (
-                  <tr key={u.id} className="hover:bg-slate-50/70 transition-colors align-top">
-                    <td className="px-5 py-3.5 font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">
-                      Unidad {u.unitNumber}
-                    </td>
-                    <td className="px-5 py-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                      Piso {u.floor}
-                    </td>
-                    {!isTenant && (
-                      <td className="px-5 py-3.5">
-                        {isAdmin ? (
-                          <div className="space-y-1.5 min-w-[220px] max-w-xs">
-                            <select
-                              aria-label={`Dueño asignado a la Unidad ${u.unitNumber}`}
-                              value={currentOwnerSelectValue}
-                              disabled={updatingUnitId === u.id}
-                              onChange={(e) => handleReassignOwner(u, e.target.value)}
-                              className={`w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white text-slate-800 ${
-                                ownerNeedsSync ? 'border-amber-400 bg-amber-50/40' : 'border-slate-300'
-                              }`}
-                            >
-                              {!currentOwnerSelectValue && (
-                                <option value="">
-                                  {ownerName
-                                    ? `${ownerName} (Vincular cuenta...)`
-                                    : 'Seleccionar dueño...'}
-                                </option>
-                              )}
-                              {ownerRoleMembers.length > 0 && (
-                                <optgroup label="Dueños">
-                                  {ownerRoleMembers.map((m) => (
-                                    <option key={m.uid} value={m.uid}>
-                                      {m.name} ({formatRole(m.role)})
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              )}
-                              {managementMembers.length > 0 && (
-                                <optgroup label="Administración / Personal">
-                                  {managementMembers.map((m) => (
-                                    <option key={m.uid} value={m.uid}>
-                                      {m.name} ({formatRole(m.role)})
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              )}
-                            </select>
-                            <div className="space-y-0.5 text-xs text-slate-500">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                                <span className="truncate">{ownerEmail || 'Sin correo'}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                                <span className={ownerPhone ? 'font-mono' : 'text-slate-400'}>
-                                  {ownerPhone || 'Sin teléfono'}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-1 min-w-[200px]">
-                            <div className="font-medium text-slate-900">
-                              {ownerName || 'Sin dueño asignado'}
-                            </div>
-                            <div className="space-y-0.5 text-xs text-slate-500">
-                              {ownerEmail && (
+                  const isMobileSelected = mobileSelectedUnit?.id === u.id;
+                  const mobilePeopleSummary = [
+                    !isTenant && ownerName ? ownerName : null,
+                    tenantName ? `Inq: ${tenantName}` : !isTenant ? 'Sin inquilino' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                  return (
+                    <tr
+                      key={u.id}
+                      onClick={() => {
+                        if (window.matchMedia('(max-width: 767px)').matches) {
+                          setMobileUnitId(u.id);
+                        }
+                      }}
+                      className={`cursor-pointer md:cursor-default transition-colors align-top ${
+                        isMobileSelected
+                          ? 'bg-slate-100/90 md:bg-transparent'
+                          : 'hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <td className="px-3.5 sm:px-5 py-3.5">
+                        <div className="font-semibold text-slate-900 font-mono tabular-nums truncate">
+                          Unidad {u.unitNumber}
+                        </div>
+                        <div className="md:hidden text-xs text-slate-500 mt-0.5 truncate">
+                          Piso {u.floor}
+                          {mobilePeopleSummary ? ` · ${mobilePeopleSummary}` : ''}
+                        </div>
+                        <div className="hidden md:block lg:hidden text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                          Piso {u.floor}
+                        </div>
+                      </td>
+                      <td className="hidden lg:table-cell px-4 lg:px-5 py-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                        Piso {u.floor}
+                      </td>
+                      {!isTenant && (
+                        <td className="hidden md:table-cell px-4 lg:px-5 py-3.5">
+                          {isAdmin ? (
+                            <div className="space-y-1.5 min-w-[160px] lg:min-w-[210px] max-w-xs">
+                              <select
+                                aria-label={`Dueño asignado a la Unidad ${u.unitNumber}`}
+                                value={currentOwnerSelectValue}
+                                disabled={updatingUnitId === u.id}
+                                onChange={(e) => handleReassignOwner(u, e.target.value)}
+                                className={`w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white text-slate-800 ${
+                                  ownerNeedsSync
+                                    ? 'border-amber-400 bg-amber-50/40'
+                                    : 'border-slate-300'
+                                }`}
+                              >
+                                {!currentOwnerSelectValue && (
+                                  <option value="">
+                                    {ownerName
+                                      ? `${ownerName} (Vincular cuenta...)`
+                                      : 'Seleccionar dueño...'}
+                                  </option>
+                                )}
+                                {ownerRoleMembers.length > 0 && (
+                                  <optgroup label="Dueños">
+                                    {ownerRoleMembers.map((m) => (
+                                      <option key={m.uid} value={m.uid}>
+                                        {m.name} ({formatRole(m.role)})
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                                {managementMembers.length > 0 && (
+                                  <optgroup label="Administración / Personal">
+                                    {managementMembers.map((m) => (
+                                      <option key={m.uid} value={m.uid}>
+                                        {m.name} ({formatRole(m.role)})
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                              <div className="space-y-0.5 text-xs text-slate-500">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                                  <span className="truncate">{ownerEmail}</span>
+                                  <span className="truncate">{ownerEmail || 'Sin correo'}</span>
                                 </div>
-                              )}
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                                <span className={ownerPhone ? 'font-mono' : 'text-slate-400'}>
-                                  {ownerPhone || 'Sin teléfono'}
-                                </span>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className={ownerPhone ? 'font-mono' : 'text-slate-400'}>
+                                    {ownerPhone || 'Sin teléfono'}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        )}
-                      </td>
-                    )}
-                    <td className="px-5 py-3.5">
-                      {isAdmin ? (
-                        <div className="space-y-1.5 min-w-[220px] max-w-xs">
-                          <select
-                            aria-label={`Inquilino asignado a la Unidad ${u.unitNumber}`}
-                            value={currentTenantSelectValue}
-                            disabled={updatingUnitId === u.id}
-                            onChange={(e) => handleReassignTenant(u, e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800"
-                          >
-                            <option value="">
-                              {!currentTenantSelectValue && tenantName
-                                ? `${tenantName} (Sin cuenta vinculada)`
-                                : 'Sin inquilino'}
-                            </option>
-                            {extraLegacyTenant && (
-                              <option value={extraLegacyTenant.uid}>
-                                {extraLegacyTenant.name} ({formatRole(extraLegacyTenant.role)})
-                              </option>
-                            )}
-                            {tenantOptionsForRow.map((m) => (
-                              <option key={m.uid} value={m.uid}>
-                                {m.name} ({formatRole(m.role)})
-                              </option>
-                            ))}
-                          </select>
-                          {tenantName || tenantEmail || tenantPhone ? (
-                            <div className="space-y-0.5 text-xs text-slate-500">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                                <span className="truncate">{tenantEmail || 'Sin correo'}</span>
+                          ) : (
+                            <div className="space-y-1 min-w-[160px] lg:min-w-[200px]">
+                              <div className="font-medium text-slate-900">
+                                {ownerName || 'Sin dueño asignado'}
                               </div>
+                              <div className="space-y-0.5 text-xs text-slate-500">
+                                {ownerEmail && (
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+                                    <span className="truncate">{ownerEmail}</span>
+                                  </div>
+                                )}
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className={ownerPhone ? 'font-mono' : 'text-slate-400'}>
+                                    {ownerPhone || 'Sin teléfono'}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                      <td className="hidden md:table-cell px-4 lg:px-5 py-3.5">
+                        {isAdmin ? (
+                          <div className="space-y-1.5 min-w-[160px] lg:min-w-[210px] max-w-xs">
+                            <select
+                              aria-label={`Inquilino asignado a la Unidad ${u.unitNumber}`}
+                              value={currentTenantSelectValue}
+                              disabled={updatingUnitId === u.id}
+                              onChange={(e) => handleReassignTenant(u, e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800"
+                            >
+                              <option value="">
+                                {!currentTenantSelectValue && tenantName
+                                  ? `${tenantName} (Sin cuenta vinculada)`
+                                  : 'Sin inquilino'}
+                              </option>
+                              {extraLegacyTenant && (
+                                <option value={extraLegacyTenant.uid}>
+                                  {extraLegacyTenant.name} ({formatRole(extraLegacyTenant.role)})
+                                </option>
+                              )}
+                              {tenantOptionsForRow.map((m) => (
+                                <option key={m.uid} value={m.uid}>
+                                  {m.name} ({formatRole(m.role)})
+                                </option>
+                              ))}
+                            </select>
+                            {tenantName || tenantEmail || tenantPhone ? (
+                              <div className="space-y-0.5 text-xs text-slate-500">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{tenantEmail || 'Sin correo'}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className={tenantPhone ? 'font-mono' : 'text-slate-400'}>
+                                    {tenantPhone || 'Sin teléfono'}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="text-xs text-slate-400">
+                                Ocupada por dueño / sin inquilino
+                              </div>
+                            )}
+                          </div>
+                        ) : tenantName ? (
+                          <div className="space-y-1 min-w-[160px] lg:min-w-[200px]">
+                            <div className="font-medium text-slate-900">{tenantName}</div>
+                            <div className="space-y-0.5 text-xs text-slate-500">
+                              {tenantEmail && (
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{tenantEmail}</span>
+                                </div>
+                              )}
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <Phone className="h-3 w-3 text-slate-400 shrink-0" />
                                 <span className={tenantPhone ? 'font-mono' : 'text-slate-400'}>
@@ -752,57 +820,219 @@ export const UnitsPage: React.FC = () => {
                                 </span>
                               </div>
                             </div>
-                          ) : (
-                            <div className="text-xs text-slate-400">
-                              Ocupada por dueño / sin inquilino
-                            </div>
-                          )}
-                        </div>
-                      ) : tenantName ? (
-                        <div className="space-y-1 min-w-[200px]">
-                          <div className="font-medium text-slate-900">{tenantName}</div>
-                          <div className="space-y-0.5 text-xs text-slate-500">
-                            {tenantEmail && (
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                                <span className="truncate">{tenantEmail}</span>
-                              </div>
-                            )}
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                              <span className={tenantPhone ? 'font-mono' : 'text-slate-400'}>
-                                {tenantPhone || 'Sin teléfono'}
-                              </span>
-                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400">Sin inquilino</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                      ${hoaAmount.toLocaleString()}/mes
-                    </td>
-                    {isAdmin && (
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUnit(u)}
-                          className="p-1 text-slate-400 hover:text-red-600 inline-flex align-middle transition-colors cursor-pointer"
-                          title="Eliminar unidad"
-                          aria-label={`Eliminar unidad ${u.unitNumber}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        ) : (
+                          <span className="text-xs text-slate-400">Sin inquilino</span>
+                        )}
                       </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td className="px-2.5 sm:px-5 py-3.5 text-right font-mono tabular-nums text-xs sm:text-sm font-medium text-slate-900 whitespace-nowrap">
+                        ${hoaAmount.toLocaleString()}/mes
+                      </td>
+                      {isAdmin && (
+                        <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUnit(u)}
+                            className="p-1 text-slate-400 hover:text-red-600 inline-flex align-middle transition-colors cursor-pointer"
+                            title="Eliminar unidad"
+                            aria-label={`Eliminar unidad ${u.unitNumber}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      )}
+                      <td className="md:hidden pl-1 pr-3 py-3.5 text-right text-slate-400">
+                        <ChevronRight className="h-4 w-4 inline-block" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="md:hidden text-xs text-slate-500 px-1">
+            Toca cualquier unidad para ver los datos de contacto o gestionar asignaciones.
+          </p>
         </div>
       )}
+
+      {/* Hoja inferior móvil: Detalle y gestión de unidad */}
+      {mobileSelectedUnit && (() => {
+        const u = mobileSelectedUnit;
+        const hoaAmount = u.monthlyHoaDues ?? u.monthlyRent ?? 0;
+        const syncedOwner = isStaffOrAdmin ? resolveOwnerMember(u) : undefined;
+        const syncedTenant = isStaffOrAdmin ? resolveTenantMember(u) : undefined;
+
+        const ownerName = syncedOwner?.name || u.ownerName || '';
+        const ownerEmail = syncedOwner?.email || u.ownerEmail || '';
+        const ownerPhone = syncedOwner?.phone || u.ownerPhone || '';
+
+        const tenantName = syncedTenant?.name || u.residentName || '';
+        const tenantEmail = syncedTenant?.email || u.residentEmail || '';
+        const tenantPhone = syncedTenant?.phone || u.residentPhone || '';
+
+        const currentOwnerSelectValue = syncedOwner?.uid || '';
+        const currentTenantSelectValue = syncedTenant?.uid || '';
+        const ownerNeedsSync = isAdmin && (!u.ownerUid || !syncedOwner);
+
+        const tenantOptionsForRow = tenantRoleMembers.filter(
+          (m) => m.uid !== currentOwnerSelectValue
+        );
+        const extraLegacyTenant =
+          syncedTenant &&
+          syncedTenant.role !== 'tenant' &&
+          syncedTenant.uid !== currentOwnerSelectValue
+            ? syncedTenant
+            : null;
+
+        return (
+          <DetailPanelShell
+            mobileOnly
+            selectedKey={u.id}
+            ariaLabel={`Detalle de la Unidad ${u.unitNumber}`}
+            title={`Unidad ${u.unitNumber}`}
+            accentColor={property?.accentColor}
+            canDelete={isAdmin}
+            deleteLabel="Eliminar unidad"
+            onDelete={async () => {
+              await handleDeleteUnit(u);
+              setMobileUnitId(null);
+            }}
+            onClose={() => setMobileUnitId(null)}
+            metadata={
+              <>
+                <span className="font-mono tabular-nums">Piso {u.floor}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-800">
+                  ${hoaAmount.toLocaleString()}/mes
+                </span>
+              </>
+            }
+          >
+            {actionError && (
+              <div className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                {actionError}
+              </div>
+            )}
+
+            {/* Dueño */}
+            {!isTenant && (
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Dueño
+                </div>
+                {isAdmin ? (
+                  <select
+                    aria-label={`Dueño asignado a la Unidad ${u.unitNumber}`}
+                    value={currentOwnerSelectValue}
+                    disabled={updatingUnitId === u.id}
+                    onChange={(e) => handleReassignOwner(u, e.target.value)}
+                    className={`w-full min-h-[44px] px-3 py-2 text-sm border rounded-lg bg-white text-slate-800 ${
+                      ownerNeedsSync ? 'border-amber-400 bg-amber-50/40' : 'border-slate-300'
+                    }`}
+                  >
+                    {!currentOwnerSelectValue && (
+                      <option value="">
+                        {ownerName
+                          ? `${ownerName} (Vincular cuenta...)`
+                          : 'Seleccionar dueño...'}
+                      </option>
+                    )}
+                    {ownerRoleMembers.length > 0 && (
+                      <optgroup label="Dueños">
+                        {ownerRoleMembers.map((m) => (
+                          <option key={m.uid} value={m.uid}>
+                            {m.name} ({formatRole(m.role)})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {managementMembers.length > 0 && (
+                      <optgroup label="Administración / Personal">
+                        {managementMembers.map((m) => (
+                          <option key={m.uid} value={m.uid}>
+                            {m.name} ({formatRole(m.role)})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                ) : (
+                  <div className="text-sm font-semibold text-slate-900">
+                    {ownerName || 'Sin dueño asignado'}
+                  </div>
+                )}
+
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs text-slate-600">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">{ownerEmail || 'Sin correo'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className={ownerPhone ? 'font-mono' : 'text-slate-400'}>
+                      {ownerPhone || 'Sin teléfono'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Inquilino */}
+            <div className={`space-y-2.5 ${!isTenant ? 'pt-4 border-t border-slate-100' : ''}`}>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Inquilino
+              </div>
+              {isAdmin ? (
+                <select
+                  aria-label={`Inquilino asignado a la Unidad ${u.unitNumber}`}
+                  value={currentTenantSelectValue}
+                  disabled={updatingUnitId === u.id}
+                  onChange={(e) => handleReassignTenant(u, e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-800"
+                >
+                  <option value="">
+                    {!currentTenantSelectValue && tenantName
+                      ? `${tenantName} (Sin cuenta vinculada)`
+                      : 'Sin inquilino'}
+                  </option>
+                  {extraLegacyTenant && (
+                    <option value={extraLegacyTenant.uid}>
+                      {extraLegacyTenant.name} ({formatRole(extraLegacyTenant.role)})
+                    </option>
+                  )}
+                  {tenantOptionsForRow.map((m) => (
+                    <option key={m.uid} value={m.uid}>
+                      {m.name} ({formatRole(m.role)})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="text-sm font-semibold text-slate-900">
+                  {tenantName || 'Sin inquilino'}
+                </div>
+              )}
+
+              {tenantName || tenantEmail || tenantPhone ? (
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs text-slate-600">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">{tenantEmail || 'Sin correo'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className={tenantPhone ? 'font-mono' : 'text-slate-400'}>
+                      {tenantPhone || 'Sin teléfono'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">Ocupada por dueño / sin inquilino.</p>
+              )}
+            </div>
+          </DetailPanelShell>
+        );
+      })()}
     </div>
   );
 };

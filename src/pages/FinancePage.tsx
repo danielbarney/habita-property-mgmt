@@ -684,17 +684,24 @@ export const FinancePage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm text-left">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed md:table-auto text-sm text-left">
               <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-5 py-3.5">Reporte mensual</th>
-                  <th className="px-5 py-3.5 text-right">Saldo inicial</th>
-                  <th className="px-5 py-3.5 text-right">Ingresos</th>
-                  <th className="px-5 py-3.5 text-right">Egresos</th>
-                  <th className="px-5 py-3.5 text-right">Saldo acumulado</th>
-                  {isStaffOrAdmin && <th className="px-5 py-3.5">Estado</th>}
-                  <th className="px-4 py-3.5 w-10" aria-label="Seleccionar" />
+                  <th className="px-3.5 sm:px-5 py-3.5">Reporte mensual</th>
+                  <th className="hidden xl:table-cell px-4 lg:px-5 py-3.5 text-right">
+                    Saldo inicial
+                  </th>
+                  <th className="hidden lg:table-cell px-4 lg:px-5 py-3.5 text-right">Ingresos</th>
+                  <th className="hidden lg:table-cell px-4 lg:px-5 py-3.5 text-right">Egresos</th>
+                  <th className="px-2.5 sm:px-5 py-3.5 w-28 sm:w-32 md:w-auto text-right">
+                    <span className="md:hidden">Saldo</span>
+                    <span className="hidden md:inline">Saldo acumulado</span>
+                  </th>
+                  {isStaffOrAdmin && (
+                    <th className="hidden md:table-cell px-4 lg:px-5 py-3.5">Estado</th>
+                  )}
+                  <th className="pl-1 pr-3 sm:px-4 py-3.5 w-8 sm:w-10" aria-label="Seleccionar" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -721,8 +728,8 @@ export const FinancePage: React.FC = () => {
                         isSelected ? 'bg-slate-100/90' : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="px-5 py-4 max-w-md">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <td className="px-3.5 sm:px-5 py-3.5 md:py-4 md:max-w-md">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                           <span
                             className={`truncate ${
                               isSelected
@@ -739,7 +746,24 @@ export const FinancePage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-1 truncate">
+                        <div className="md:hidden text-xs text-slate-500 mt-0.5 truncate">
+                          <span>{formatMonthLabel(rep.month)}</span>
+                          {isStaffOrAdmin && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span
+                                className={
+                                  rep.status === 'published'
+                                    ? 'text-emerald-700 font-medium'
+                                    : 'text-amber-700 font-medium'
+                                }
+                              >
+                                {FINANCIAL_REPORT_STATUS_LABEL[rep.status]}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="hidden md:block text-xs text-slate-500 mt-1 truncate">
                           <span>{formatMonthLabel(rep.month)}</span>
                           <span aria-hidden="true"> · </span>
                           <span>
@@ -753,20 +777,20 @@ export const FinancePage: React.FC = () => {
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm text-slate-600">
+                      <td className="hidden xl:table-cell px-4 lg:px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm text-slate-600">
                         <span className={repOpening < 0 ? 'text-red-700' : undefined}>
                           {formatSignedCurrency(repOpening)}
                         </span>
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm font-medium text-emerald-700">
+                      <td className="hidden lg:table-cell px-4 lg:px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm font-medium text-emerald-700">
                         +{formatCurrency(rep.totalIngress)}
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm text-slate-700">
+                      <td className="hidden lg:table-cell px-4 lg:px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums text-sm text-slate-700">
                         -{formatCurrency(rep.totalEgress)}
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-right font-mono tabular-nums">
+                      <td className="px-2.5 sm:px-5 py-3.5 md:py-4 whitespace-nowrap text-right font-mono tabular-nums">
                         <div
-                          className={`text-sm font-semibold ${
+                          className={`text-xs sm:text-sm font-semibold ${
                             repClosing >= 0 ? 'text-slate-900' : 'text-red-700'
                           }`}
                         >
@@ -774,7 +798,7 @@ export const FinancePage: React.FC = () => {
                         </div>
                         {repOpening !== 0 && (
                           <div
-                            className={`text-[11px] mt-0.5 ${
+                            className={`hidden md:block text-[11px] mt-0.5 ${
                               repNet > 0
                                 ? 'text-emerald-700'
                                 : repNet < 0
@@ -788,7 +812,7 @@ export const FinancePage: React.FC = () => {
                         )}
                       </td>
                       {isStaffOrAdmin && (
-                        <td className="px-5 py-4 whitespace-nowrap text-xs">
+                        <td className="hidden md:table-cell px-4 lg:px-5 py-4 whitespace-nowrap text-xs">
                           <span
                             className={
                               rep.status === 'published'
@@ -800,7 +824,7 @@ export const FinancePage: React.FC = () => {
                           </span>
                         </td>
                       )}
-                      <td className="px-4 py-4 text-right text-slate-400">
+                      <td className="pl-1 pr-3 sm:px-4 py-3.5 md:py-4 text-right text-slate-400">
                         {isSelected ? (
                           <ChevronDown className="h-4 w-4 text-slate-900 inline-block" />
                         ) : (
@@ -815,8 +839,8 @@ export const FinancePage: React.FC = () => {
           </div>
           {!selectedReport && (
             <p className="text-xs text-slate-500 px-1">
-              Haz clic en cualquier fila de la tabla para abrir el desglose completo de ingresos,
-              egresos y notas del mes.
+              Toca cualquier fila de la tabla para abrir el desglose completo de ingresos, egresos y
+              notas del mes.
             </p>
           )}
         </div>
@@ -1066,25 +1090,28 @@ export const FinancePage: React.FC = () => {
                   No se registraron ingresos en este reporte.
                 </p>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-sm text-left">
+                <div className="overflow-hidden border border-slate-200 rounded-xl">
+                  <table className="w-full table-fixed sm:table-auto text-sm text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
                       <tr>
-                        <th className="px-5 py-3.5">Concepto</th>
-                        <th className="px-5 py-3.5">Categoría</th>
-                        <th className="px-5 py-3.5 text-right">Monto</th>
+                        <th className="px-3.5 sm:px-5 py-3">Concepto</th>
+                        <th className="hidden sm:table-cell px-5 py-3">Categoría</th>
+                        <th className="px-3.5 sm:px-5 py-3 w-28 sm:w-auto text-right">Monto</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {selectedReport.ingressItems.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50/60">
-                          <td className="px-5 py-4 font-medium text-slate-900 leading-snug">
-                            {item.description}
+                          <td className="px-3.5 sm:px-5 py-3.5 font-medium text-slate-900 leading-snug">
+                            <div className="break-words">{item.description}</div>
+                            <div className="sm:hidden text-xs font-normal text-slate-500 mt-0.5 truncate">
+                              {formatIngressCategory(item.category)}
+                            </div>
                           </td>
-                          <td className="px-5 py-4 text-slate-600 whitespace-nowrap">
+                          <td className="hidden sm:table-cell px-5 py-3.5 text-slate-600 whitespace-nowrap">
                             {formatIngressCategory(item.category)}
                           </td>
-                          <td className="px-5 py-4 text-right font-mono tabular-nums font-medium text-emerald-700 whitespace-nowrap">
+                          <td className="px-3.5 sm:px-5 py-3.5 text-right font-mono tabular-nums text-xs sm:text-sm font-medium text-emerald-700 whitespace-nowrap">
                             +{formatCurrency(item.amount)}
                           </td>
                         </tr>
@@ -1092,13 +1119,11 @@ export const FinancePage: React.FC = () => {
                     </tbody>
                     <tfoot className="bg-slate-50/70 border-t border-slate-200">
                       <tr>
-                        <td
-                          colSpan={2}
-                          className="px-5 py-3.5 text-xs font-semibold text-slate-700"
-                        >
+                        <td className="px-3.5 sm:px-5 py-3 text-xs font-semibold text-slate-700">
                           Total de ingresos
                         </td>
-                        <td className="px-5 py-3.5 text-right font-mono tabular-nums text-sm font-bold text-emerald-700 whitespace-nowrap">
+                        <td className="hidden sm:table-cell" />
+                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono tabular-nums text-xs sm:text-sm font-bold text-emerald-700 whitespace-nowrap">
                           +{formatCurrency(selectedReport.totalIngress)}
                         </td>
                       </tr>
@@ -1126,29 +1151,38 @@ export const FinancePage: React.FC = () => {
                   No se registraron egresos en este reporte.
                 </p>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-sm text-left">
+                <div className="overflow-hidden border border-slate-200 rounded-xl">
+                  <table className="w-full table-fixed md:table-auto text-sm text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
                       <tr>
-                        <th className="px-5 py-3.5">Concepto</th>
-                        <th className="px-5 py-3.5">Categoría</th>
-                        <th className="px-5 py-3.5">Proveedor</th>
-                        <th className="px-5 py-3.5 text-right">Monto</th>
+                        <th className="px-3.5 sm:px-5 py-3">Concepto</th>
+                        <th className="hidden sm:table-cell px-5 py-3">Categoría</th>
+                        <th className="hidden md:table-cell px-5 py-3">Proveedor</th>
+                        <th className="px-3.5 sm:px-5 py-3 w-28 sm:w-auto text-right">Monto</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {selectedReport.egressItems.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50/60">
-                          <td className="px-5 py-4 font-medium text-slate-900 leading-snug">
-                            {item.description}
+                          <td className="px-3.5 sm:px-5 py-3.5 font-medium text-slate-900 leading-snug">
+                            <div className="break-words">{item.description}</div>
+                            <div className="sm:hidden text-xs font-normal text-slate-500 mt-0.5 truncate">
+                              {formatExpenseCategory(item.category)}
+                              {item.vendor ? ` · ${item.vendor}` : ''}
+                            </div>
+                            {item.vendor && (
+                              <div className="hidden sm:block md:hidden text-xs font-normal text-slate-500 mt-0.5 truncate">
+                                {item.vendor}
+                              </div>
+                            )}
                           </td>
-                          <td className="px-5 py-4 text-slate-600 whitespace-nowrap">
+                          <td className="hidden sm:table-cell px-5 py-3.5 text-slate-600 whitespace-nowrap">
                             {formatExpenseCategory(item.category)}
                           </td>
-                          <td className="px-5 py-4 text-slate-600">
+                          <td className="hidden md:table-cell px-5 py-3.5 text-slate-600">
                             {item.vendor || '—'}
                           </td>
-                          <td className="px-5 py-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
+                          <td className="px-3.5 sm:px-5 py-3.5 text-right font-mono tabular-nums text-xs sm:text-sm font-medium text-slate-900 whitespace-nowrap">
                             -{formatCurrency(item.amount)}
                           </td>
                         </tr>
@@ -1156,13 +1190,12 @@ export const FinancePage: React.FC = () => {
                     </tbody>
                     <tfoot className="bg-slate-50/70 border-t border-slate-200">
                       <tr>
-                        <td
-                          colSpan={3}
-                          className="px-5 py-3.5 text-xs font-semibold text-slate-700"
-                        >
+                        <td className="px-3.5 sm:px-5 py-3 text-xs font-semibold text-slate-700">
                           Total de egresos
                         </td>
-                        <td className="px-5 py-3.5 text-right font-mono tabular-nums text-sm font-bold text-slate-900 whitespace-nowrap">
+                        <td className="hidden sm:table-cell" />
+                        <td className="hidden md:table-cell" />
+                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 whitespace-nowrap">
                           -{formatCurrency(selectedReport.totalEgress)}
                         </td>
                       </tr>

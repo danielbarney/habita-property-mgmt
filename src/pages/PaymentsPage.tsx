@@ -4,9 +4,11 @@ import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import {
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Clock,
   CreditCard,
   FileText,
+  Paperclip,
   Plus,
   Upload,
   X,
@@ -30,6 +32,7 @@ import {
   UnitDoc,
 } from '../types/models';
 import { AttachmentDisplay, AttachmentInput } from '../components/AttachmentViewer';
+import { DetailPanelShell } from '../components/DetailPanelShell';
 import { formatMonthLabel, PAYMENT_STATUS_LABEL } from '../lib/esLabels';
 
 const statusColor: Record<PaymentStatus, string> = {
@@ -86,6 +89,7 @@ export const PaymentsPage: React.FC = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [inspectPayment, setInspectPayment] = useState<PaymentDoc | null>(null);
+  const [mobilePaymentId, setMobilePaymentId] = useState<string | null>(null);
 
   const memberUid = member?.uid ?? '';
   const memberUnit = member?.unitNumber ?? '';
@@ -167,6 +171,11 @@ export const PaymentsPage: React.FC = () => {
         ? monthFilteredPayments
         : monthFilteredPayments.filter((p) => p.status === filterStatus),
     [monthFilteredPayments, filterStatus]
+  );
+
+  const mobileSelectedPayment = useMemo(
+    () => (mobilePaymentId ? payments.find((p) => p.id === mobilePaymentId) ?? null : null),
+    [payments, mobilePaymentId]
   );
 
   const groupedByMonth = useMemo(() => {
@@ -770,16 +779,23 @@ export const PaymentsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                <div className="overflow-hidden">
+                  <table className="w-full table-fixed md:table-auto text-sm text-left">
                     <thead className="bg-white border-b border-slate-200 text-xs font-medium text-slate-500">
                       <tr>
-                        <th className="px-5 py-3">Unidad</th>
-                        <th className="px-5 py-3">Fecha de cobro</th>
-                        <th className="px-5 py-3 text-right">Cuota</th>
-                        <th className="px-5 py-3">Estado</th>
-                        <th className="px-5 py-3">Comprobante SPEI</th>
-                        {isStaffOrAdmin && <th className="px-5 py-3 text-right">Conciliar</th>}
+                        <th className="px-3.5 sm:px-5 py-3">Unidad</th>
+                        <th className="hidden lg:table-cell px-4 lg:px-5 py-3">Fecha de cobro</th>
+                        <th className="hidden md:table-cell px-4 lg:px-5 py-3 text-right">Cuota</th>
+                        <th className="px-2.5 sm:px-5 py-3 w-24 sm:w-28 md:w-auto text-right md:text-left">
+                          Estado
+                        </th>
+                        <th className="hidden md:table-cell px-4 lg:px-5 py-3">Comprobante SPEI</th>
+                        {isStaffOrAdmin && (
+                          <th className="hidden md:table-cell px-4 lg:px-5 py-3 text-right">
+                            Conciliar
+                          </th>
+                        )}
+                        <th className="md:hidden pl-1 pr-3 py-3 w-8" aria-label="Ver detalle" />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -793,33 +809,60 @@ export const PaymentsPage: React.FC = () => {
                           isAssignedToUnit && (p.status === 'pending' || p.status === 'overdue');
                         const canReplaceSpei = isAssignedToUnit && p.status === 'in_review';
                         const canMutate = isAdmin || (isStaffOrAdmin && p.status !== 'paid');
+                        const isMobileSelected = mobileSelectedPayment?.id === p.id;
                         return (
-                          <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="px-5 py-3.5 font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">
-                              Unidad {p.unitNumber}
+                          <tr
+                            key={p.id}
+                            onClick={() => {
+                              if (window.matchMedia('(max-width: 767px)').matches) {
+                                setMobilePaymentId(p.id);
+                              }
+                            }}
+                            className={`cursor-pointer md:cursor-default transition-colors ${
+                              isMobileSelected ? 'bg-slate-100/90 md:bg-transparent' : 'hover:bg-slate-50/70'
+                            }`}
+                          >
+                            <td className="px-3.5 sm:px-5 py-3.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-semibold text-slate-900 font-mono tabular-nums truncate">
+                                  Unidad {p.unitNumber}
+                                </span>
+                                {p.receipt && (
+                                  <Paperclip
+                                    className="md:hidden h-3.5 w-3.5 text-slate-400 shrink-0"
+                                    aria-label="Tiene comprobante SPEI"
+                                  />
+                                )}
+                              </div>
+                              <div className="md:hidden text-xs text-slate-500 font-mono tabular-nums mt-0.5 truncate">
+                                ${p.amount.toLocaleString()} · {p.dueDate}
+                              </div>
+                              <div className="hidden md:block lg:hidden text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                                {p.dueDate}
+                              </div>
                             </td>
-                            <td className="px-5 py-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                            <td className="hidden lg:table-cell px-4 lg:px-5 py-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
                               {p.dueDate}
                             </td>
-                            <td className="px-5 py-3.5 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
+                            <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
                               ${p.amount.toLocaleString()}
                             </td>
-                            <td className="px-5 py-3.5">
-                              <div className={`text-xs ${statusColor[p.status]}`}>
+                            <td className="px-2.5 sm:px-5 py-3.5 text-right md:text-left">
+                              <div className={`text-xs whitespace-nowrap ${statusColor[p.status]}`}>
                                 {PAYMENT_STATUS_LABEL[p.status]}
                               </div>
                               {p.status !== 'paid' && p.reviewNote && (
-                                <div className="text-[11px] text-amber-700 mt-0.5 max-w-xs">
+                                <div className="hidden md:block text-[11px] text-amber-700 mt-0.5 max-w-xs">
                                   Devuelto: {p.reviewNote}
                                 </div>
                               )}
                               {p.status === 'paid' && p.reviewedByName && (
-                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                <div className="hidden md:block text-[11px] text-slate-400 mt-0.5">
                                   Validado por {p.reviewedByName}
                                 </div>
                               )}
                             </td>
-                            <td className="px-5 py-3.5">
+                            <td className="hidden md:table-cell px-4 lg:px-5 py-3.5">
                               <div className="flex flex-wrap items-center gap-2">
                                 {canUploadSpei && (
                                   <button
@@ -857,7 +900,7 @@ export const PaymentsPage: React.FC = () => {
                               </div>
                             </td>
                             {isStaffOrAdmin && (
-                              <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                              <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 text-right whitespace-nowrap">
                                 {canMutate ? (
                                   <div className="inline-flex items-center justify-end gap-2">
                                     {p.status === 'in_review' && (
@@ -897,6 +940,9 @@ export const PaymentsPage: React.FC = () => {
                                 )}
                               </td>
                             )}
+                            <td className="md:hidden pl-1 pr-3 py-3.5 text-right text-slate-400">
+                              <ChevronRight className="h-4 w-4 inline-block" />
+                            </td>
                           </tr>
                         );
                       })}
@@ -906,8 +952,219 @@ export const PaymentsPage: React.FC = () => {
               </section>
             );
           })}
+          <p className="md:hidden text-xs text-slate-500 px-1">
+            Toca cualquier cuota para ver detalles, comprobante SPEI o conciliar el pago.
+          </p>
         </div>
       )}
+
+      {/* Hoja inferior móvil: Detalle y gestión de cuota */}
+      {mobileSelectedPayment && (() => {
+        const p = mobileSelectedPayment;
+        const isAssignedToUnit =
+          p.residentUid === memberUid ||
+          p.ownerUid === memberUid ||
+          p.tenantUid === memberUid ||
+          (Boolean(memberUnit) && p.unitNumber === memberUnit);
+        const canUploadSpei =
+          isAssignedToUnit && (p.status === 'pending' || p.status === 'overdue');
+        const canReplaceSpei = isAssignedToUnit && p.status === 'in_review';
+        const canMutate = isAdmin || (isStaffOrAdmin && p.status !== 'paid');
+        const isBusy = reviewingPaymentId === p.id;
+        const isRejecting = rejectingPaymentId === p.id;
+
+        return (
+          <DetailPanelShell
+            mobileOnly
+            selectedKey={p.id}
+            ariaLabel={`Detalle de cuota de la Unidad ${p.unitNumber}`}
+            title={`Unidad ${p.unitNumber}`}
+            accentColor={property?.accentColor}
+            onClose={() => setMobilePaymentId(null)}
+            metadata={
+              <>
+                <span className={statusColor[p.status]}>{PAYMENT_STATUS_LABEL[p.status]}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-800">
+                  ${p.amount.toLocaleString()}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{p.dueDate}</span>
+              </>
+            }
+          >
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs">
+              <div>
+                <div className="text-slate-500">Periodo</div>
+                <div className="font-semibold text-slate-900 mt-0.5">
+                  {formatMonthLabel(p.dueDate.slice(0, 7))}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-slate-500">Cuota mensual</div>
+                <div className="font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                  ${p.amount.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {p.status !== 'paid' && p.reviewNote && (
+              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                <span className="font-semibold">Devuelto:</span> {p.reviewNote}
+              </div>
+            )}
+
+            {p.status === 'paid' && p.reviewedByName && (
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
+                Validado por <span className="font-semibold">{p.reviewedByName}</span>
+                {p.reviewedAt ? ` · ${formatDateTime(p.reviewedAt)}` : ''}
+              </div>
+            )}
+
+            {/* Comprobante SPEI */}
+            <div className="space-y-3">
+              <div className="text-xs font-semibold text-slate-700">Comprobante SPEI</div>
+              {p.receiptSubmittedByName && (
+                <div className="text-xs text-slate-500">
+                  Enviado por{' '}
+                  <span className="font-medium text-slate-800">{p.receiptSubmittedByName}</span>
+                  {p.receiptSubmittedAt && <span> · {formatDateTime(p.receiptSubmittedAt)}</span>}
+                </div>
+              )}
+              {p.receiptNote && (
+                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                  <span className="font-medium text-slate-900">Referencia SPEI:</span>{' '}
+                  {p.receiptNote}
+                </div>
+              )}
+              {p.receipt ? (
+                <AttachmentDisplay attachment={p.receipt} />
+              ) : (
+                <p className="text-xs text-slate-500">Aún no se ha adjuntado comprobante SPEI.</p>
+              )}
+
+              {(canUploadSpei || canReplaceSpei) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePaymentId(null);
+                    openSpeiUploadModal(p);
+                  }}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-white text-sm font-medium transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: property?.accentColor || '#1e293b' }}
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>
+                    {canReplaceSpei ? 'Actualizar comprobante SPEI' : 'Subir comprobante SPEI'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Conciliación (Admin / Personal) */}
+            {isStaffOrAdmin && (
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="text-xs font-semibold text-slate-700">Conciliación de pago</div>
+                {canMutate ? (
+                  <>
+                    {p.status === 'in_review' && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleApprovePayment(p)}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>{isBusy ? 'Procesando...' : 'Marcar como pagado'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            if (isRejecting) {
+                              setRejectingPaymentId(null);
+                              setRejectReason('');
+                            } else {
+                              setRejectingPaymentId(p.id);
+                              setRejectReason('');
+                            }
+                          }}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <XCircle className="h-4 w-4 text-slate-500" />
+                          <span>Devolver</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {isRejecting && (
+                      <div className="rounded-lg bg-amber-50/70 border border-amber-200 p-3 space-y-2.5">
+                        <label className="block text-xs font-medium text-amber-900">
+                          Motivo de devolución (opcional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={FIELD_LIMITS.PAYMENT_NOTE_MAX}
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="Ej. Comprobante ilegible o monto incompleto"
+                          className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg text-slate-900"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectingPaymentId(null);
+                              setRejectReason('');
+                            }}
+                            className="px-3 py-2 text-xs text-slate-600 hover:bg-white rounded-md cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleRejectPayment(p)}
+                            className="px-3 py-2 text-xs font-medium text-white bg-amber-700 hover:bg-amber-800 rounded-md disabled:opacity-50 cursor-pointer"
+                          >
+                            {isBusy ? 'Devolviendo...' : 'Confirmar devolución'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Cambiar estado manualmente
+                      </label>
+                      <select
+                        aria-label={`Estado de pago de la unidad ${p.unitNumber}`}
+                        value={p.status}
+                        onChange={(e) =>
+                          handleDropdownStatusChange(p, e.target.value as PaymentStatus)
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-800"
+                      >
+                        <option value="paid">Pagado</option>
+                        {p.status === 'in_review' && (
+                          <option value="in_review">En revisión</option>
+                        )}
+                        <option value="pending">Pendiente</option>
+                        <option value="overdue">Vencido</option>
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Cuota liquidada. Solo un administrador puede modificarla.
+                  </p>
+                )}
+              </div>
+            )}
+          </DetailPanelShell>
+        );
+      })()}
 
       {/* Modal: Subir comprobante SPEI (Residente) */}
       {uploadTargetPayment && (

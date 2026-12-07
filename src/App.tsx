@@ -1,5 +1,5 @@
-import React, { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useRef } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, LogOut, RotateCcw } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { trackPageView } from './lib/analytics';
@@ -115,6 +115,16 @@ const AppRoutes: React.FC = () => {
   } = useAuth();
 
   const location = useLocation();
+  const navigate = useNavigate();
+  const prevUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const currentUid = firebaseUser?.uid ?? null;
+    if (prevUidRef.current && prevUidRef.current !== currentUid && location.pathname !== '/') {
+      navigate('/', { replace: true });
+    }
+    prevUidRef.current = currentUid;
+  }, [firebaseUser?.uid, location.pathname, navigate]);
 
   useEffect(() => {
     if (!loading && firebaseUser && !needsEmailVerification && !connectionError) {

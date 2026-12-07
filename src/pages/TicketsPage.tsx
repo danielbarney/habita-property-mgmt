@@ -544,15 +544,17 @@ export const TicketsPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm text-left">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed md:table-auto text-sm text-left">
               <thead className="bg-slate-50/80 border-b border-slate-200 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Resumen</th>
-                  <th className="px-5 py-3">Unidad</th>
-                  <th className="px-5 py-3">Estado</th>
-                  <th className="px-5 py-3 text-right">Fecha</th>
-                  <th className="px-4 py-3 w-10" aria-label="Seleccionar" />
+                  <th className="px-3.5 sm:px-5 py-3">Resumen</th>
+                  <th className="hidden md:table-cell px-4 lg:px-5 py-3">Unidad</th>
+                  <th className="px-2.5 sm:px-5 py-3 w-24 sm:w-28 md:w-auto text-right md:text-left">
+                    Estado
+                  </th>
+                  <th className="hidden lg:table-cell px-5 py-3 text-right">Fecha</th>
+                  <th className="pl-1 pr-3 sm:px-4 py-3 w-8 sm:w-10" aria-label="Seleccionar" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -575,8 +577,8 @@ export const TicketsPage: React.FC = () => {
                         isSelected ? 'bg-slate-100/90' : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="px-5 py-3.5 max-w-md">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <td className="px-3.5 sm:px-5 py-3.5 md:max-w-md">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                           <span
                             className={`truncate ${
                               isSelected
@@ -599,22 +601,30 @@ export const TicketsPage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 truncate">
+                        <div className="md:hidden text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                          Unidad {ticket.unitNumber} · {formatShortDate(ticket.createdAt)} ·{' '}
+                          {ticket.createdByName}
+                        </div>
+                        <div className="hidden md:block text-xs text-slate-500 mt-0.5 truncate">
                           {formatTicketCategory(ticket.category)} · {ticket.createdByName}
+                          <span className="lg:hidden tabular-nums">
+                            {' '}
+                            · {formatShortDate(ticket.createdAt)}
+                          </span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap font-mono tabular-nums text-xs text-slate-700">
+                      <td className="hidden md:table-cell px-4 lg:px-5 py-3.5 whitespace-nowrap font-mono tabular-nums text-xs text-slate-700">
                         Unidad {ticket.unitNumber}
                       </td>
                       <td
-                        className={`px-5 py-3.5 whitespace-nowrap text-xs ${statusText[ticket.status]}`}
+                        className={`px-2.5 sm:px-5 py-3.5 whitespace-nowrap text-xs text-right md:text-left ${statusText[ticket.status]}`}
                       >
                         {TICKET_STATUS_LABEL[ticket.status]}
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
+                      <td className="hidden lg:table-cell px-5 py-3.5 whitespace-nowrap text-right text-xs text-slate-500 font-mono tabular-nums">
                         {formatShortDate(ticket.createdAt)}
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-400">
+                      <td className="pl-1 pr-3 sm:px-4 py-3.5 text-right text-slate-400">
                         {isSelected ? (
                           <ChevronDown className="h-4 w-4 text-slate-900 inline-block" />
                         ) : (
@@ -629,7 +639,7 @@ export const TicketsPage: React.FC = () => {
           </div>
           {!selectedTicket && (
             <p className="text-xs text-slate-500 px-1">
-              Haz clic en cualquier fila de la tabla para ver los detalles y gestionar el reporte.
+              Toca cualquier fila de la tabla para ver los detalles y gestionar el reporte.
             </p>
           )}
         </div>
