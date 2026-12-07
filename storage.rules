@@ -1,0 +1,128 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global Safety Net: default-deny all unspecified paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function memberPath(propertyId) {
+      return /databases/(default)/documents/properties/$(propertyId)/members/$(request.auth.uid);
+    }
+
+    function isPropertyMember(propertyId) {
+      return isVerifiedUser()
+        && isValidId(propertyId)
+        && firestore.exists(memberPath(propertyId));
+    }
+
+    function getMemberRole(propertyId) {
+      return firestore.get(memberPath(propertyId)).data.role;
+    }
+
+    function isPropertyAdmin(propertyId) {
+      return isPropertyMember(propertyId) && getMemberRole(propertyId) == 'admin';
+    }
+
+    function isPropertyStaffOrAdmin(propertyId) {
+      return isPropertyMember(propertyId) && getMemberRole(propertyId) in ['admin', 'staff'];
+    }
+
+    function isValidUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(jpeg|png|webp|gif)')
+          || request.resource.contentType in [
+            'application/pdf',
+            'text/plain',
+            'text/csv',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-excel',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          ]
+        );
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+    }
+
+    // Property cover photos: all property members can read; property admins can upload & delete
+    match /properties/{propertyId}/cover/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyAdmin(propertyId) && isValidImageUpload();
+      allow delete: if isPropertyAdmin(propertyId);
+    }
+
+    // Announcements documents & photos: all property members can read; staff/admin can upload & delete
+    match /properties/{propertyId}/announcements/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyStaffOrAdmin(propertyId) && isValidUpload();
+      allow delete: if isPropertyStaffOrAdmin(propertyId);
+    }
+
+    // Maintenance, Requests & Complaints attachments: property members can read and upload; admin can delete
+    match /properties/{propertyId}/tickets/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyMember(propertyId) && isValidUpload();
+      allow delete: if isPropertyAdmin(propertyId);
+    }
+
+    // Maintenance before/after work evidence photos: all property members can read; staff/admin can upload; admin can delete
+    match /properties/{propertyId}/ticketEvidence/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyStaffOrAdmin(propertyId) && isValidUpload();
+      allow delete: if isPropertyAdmin(propertyId);
+    }
+
+    // Community Request attachments: property members can read and upload; admin can delete
+    match /properties/{propertyId}/requests/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyMember(propertyId) && isValidUpload();
+      allow delete: if isPropertyAdmin(propertyId);
+    }
+
+    // HOA Expense receipts & invoices: staff/admin can read, upload; admin can delete
+    match /properties/{propertyId}/expenses/{fileName} {
+      allow read: if isPropertyStaffOrAdmin(propertyId);
+      allow create: if isPropertyStaffOrAdmin(propertyId) && isValidUpload();
+      allow delete: if isPropertyAdmin(propertyId);
+    }
+
+    // Monthly financial report attachments (PDFs, statements): property members can read; staff/admin can upload & delete
+    match /properties/{propertyId}/financialReports/{fileName} {
+      allow read: if isPropertyMember(propertyId);
+      allow create: if isPropertyStaffOrAdmin(propertyId) && isValidUpload();
+      allow delete: if isPropertyStaffOrAdmin(propertyId);
+    }
+
+    // Tenant SPEI / wire transfer payment receipts: readable only by resident owner and staff/admin; owner can upload & replace; admin can delete
+    match /properties/{propertyId}/paymentReceipts/{residentUid}/{fileName} {
+      allow read: if isPropertyMember(propertyId) && (request.auth.uid == residentUid || isPropertyStaffOrAdmin(propertyId));
+      allow create: if isPropertyMember(propertyId) && request.auth.uid == residentUid && isValidUpload();
+      allow delete: if isPropertyAdmin(propertyId) || (isPropertyMember(propertyId) && request.auth.uid == residentUid);
+    }
+
+    // User profile avatars: verified users can view; only the account owner can upload or delete their avatar
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if isVerifiedUser() && isValidId(userId);
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId && isValidImageUpload();
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

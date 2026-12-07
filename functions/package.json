@@ -1,0 +1,23 @@
+{
+  "name": "habita-property-functions",
+  "private": true,
+  "description": "Cloud Functions v2 for Habita Property with Firebase App Check enforcement",
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.2.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

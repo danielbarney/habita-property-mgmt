@@ -1,0 +1,8 @@
+{
+  "name": "PropVault",
+  "description": "Multi-tenant property management workspace with strict path-based Firestore isolation, role-based portals for admins, staff, and tenants, unit directories, maintenance tickets, announcements, and rent ledgers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

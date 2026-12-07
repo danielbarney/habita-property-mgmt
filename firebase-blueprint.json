@@ -1,0 +1,773 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user account storing identity and bounded list of property pointers without duplicating per-property roles.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "propertyIds": {
+          "type": "array",
+          "description": "Bounded list (max 50) of property IDs this user belongs to; roles are read from /properties/{propertyId}/members/{userId}."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "photoPath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "propertyIds", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Tenant-isolated HOA property workspace root document containing settings and branding.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "accentColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "coverImagePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["name", "address", "accentColor", "createdAt", "createdBy"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Canonical source of truth for a user's role, unit assignment, and status inside a specific property.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "staff", "owner", "tenant"]
+        },
+        "unitNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "invited"]
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "unitNumber", "status", "joinedAt"]
+    },
+    "Unit": {
+      "title": "Unit",
+      "description": "Residential unit within an HOA community, requiring one owner and optionally up to one tenant.",
+      "type": "object",
+      "properties": {
+        "unitNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "floor": {
+          "type": "number"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "ownerPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "residentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "residentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "residentEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "residentPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "monthlyHoaDues": {
+          "type": "number"
+        }
+      },
+      "required": ["unitNumber", "floor", "ownerUid", "ownerName", "ownerEmail", "residentUid", "residentName", "residentEmail", "monthlyHoaDues"]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Metadata pointing to a photo or document stored in Firebase Cloud Storage.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "size": { "type": "number" },
+        "url": { "type": "string", "minLength": 10, "maxLength": 2048, "pattern": "^https://" },
+        "storagePath": { "type": "string", "minLength": 10, "maxLength": 500, "pattern": "^properties/" }
+      },
+      "required": ["name", "mimeType", "size", "url", "storagePath"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Maintenance issue, request, or complaint scoped strictly to a property with optional photo or document attachment.",
+      "type": "object",
+      "properties": {
+        "requestType": {
+          "type": "string",
+          "enum": ["maintenance", "request", "complaint"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Plumbing", "Electrical", "HVAC", "Common Areas", "Noise & Conduct", "Security", "Amenities", "General", "Appliances"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"]
+        },
+        "unitNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "attachment": {
+          "$ref": "#/entities/Attachment"
+        },
+        "beforePhoto": {
+          "$ref": "#/entities/Attachment"
+        },
+        "afterPhoto": {
+          "$ref": "#/entities/Attachment"
+        },
+        "latestComment": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "latestCommentBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "latestCommentAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "commentCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestType",
+        "title",
+        "description",
+        "category",
+        "priority",
+        "status",
+        "unitNumber",
+        "createdBy",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "TicketComment": {
+      "title": "TicketComment",
+      "description": "Status update comment posted by HOA admin or staff on a community maintenance ticket, request, or complaint.",
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["admin", "staff"]
+        },
+        "beforePhoto": {
+          "$ref": "#/entities/Attachment"
+        },
+        "afterPhoto": {
+          "$ref": "#/entities/Attachment"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["body", "status", "authorUid", "authorName", "authorRole", "createdAt"]
+    },
+    "CommunityRequest": {
+      "title": "CommunityRequest",
+      "description": "Community-visible HOA request created by a resident with optional community poll and discussion comments.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "category": {
+          "type": "string",
+          "enum": ["Amenities", "Common Areas", "Rules & Policy", "Parking & Traffic", "Security", "Landscaping", "Events & Community", "General"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"]
+        },
+        "unitNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "attachment": { "$ref": "#/entities/Attachment" },
+        "pollEnabled": { "type": "boolean" },
+        "pollQuestion": { "type": "string", "maxLength": 200 },
+        "pollOptions": { "type": "array", "description": "Bounded list (0 or 2-6 options) of poll choices when pollEnabled is true." },
+        "commentCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "description",
+        "category",
+        "status",
+        "unitNumber",
+        "createdBy",
+        "createdByName",
+        "pollEnabled",
+        "pollQuestion",
+        "pollOptions",
+        "createdAt"
+      ]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Discussion comment posted by any member of the property on a CommunityRequest.",
+      "type": "object",
+      "properties": {
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorRole": { "type": "string", "enum": ["admin", "staff", "owner", "tenant"] },
+        "authorUnit": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["body", "authorUid", "authorName", "authorRole", "authorUnit", "createdAt"]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "One-vote-per-member poll selection document keyed by voterUid.",
+      "type": "object",
+      "properties": {
+        "voterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "optionIndex": { "type": "number" },
+        "votedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterUid", "voterName", "optionIndex", "votedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Property-wide notice published by admins or staff with optional photo or document attachment.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "attachment": {
+          "$ref": "#/entities/Attachment"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "body", "pinned", "authorName", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "HOA dues assessment and collection record (ingress) scoped to a property unit and visible to both the unit's owner and tenant.",
+      "type": "object",
+      "properties": {
+        "unitNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "residentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tenantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "amount": {
+          "type": "number"
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "pending", "overdue", "in_review"]
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "receipt": {
+          "$ref": "#/entities/Attachment"
+        },
+        "receiptNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "receiptSubmittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "receiptSubmittedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reviewedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["unitNumber", "residentUid", "amount", "dueDate", "status", "paidAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "HOA community fund disbursement (egress) showing how collected HOA funds are spent.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "vendor": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Maintenance & Repairs",
+            "Landscaping & Grounds",
+            "Utilities & Water",
+            "Building Insurance",
+            "Security & Access",
+            "Cleaning & Janitorial",
+            "Reserve Fund",
+            "Administration"
+          ]
+        },
+        "amount": { "type": "number" },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "recordedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "attachment": { "$ref": "#/entities/Attachment" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "vendor",
+        "category",
+        "amount",
+        "date",
+        "notes",
+        "recordedBy",
+        "recordedByName",
+        "createdAt"
+      ]
+    },
+    "FinancialReport": {
+      "title": "FinancialReport",
+      "description": "Monthly income and expenses report authored by staff/admin and visible to the community once published.",
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "ingressItems": {
+          "type": "array",
+          "description": "Bounded list (max 50) of monthly income line items."
+        },
+        "egressItems": {
+          "type": "array",
+          "description": "Bounded list (max 50) of monthly expense line items."
+        },
+        "openingBalance": {
+          "type": "number",
+          "description": "Opening balance carried over from the previous monthly report."
+        },
+        "totalIngress": { "type": "number" },
+        "totalEgress": { "type": "number" },
+        "closingBalance": {
+          "type": "number",
+          "description": "Ending accumulated balance (openingBalance + totalIngress - totalEgress)."
+        },
+        "attachment": { "$ref": "#/entities/Attachment" },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "publishedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": [
+        "month",
+        "title",
+        "summary",
+        "status",
+        "ingressItems",
+        "egressItems",
+        "totalIngress",
+        "totalEgress",
+        "createdBy",
+        "createdByName",
+        "createdAt",
+        "updatedAt",
+        "publishedAt",
+        "publishedByName"
+      ]
+    },
+    "PropertyInvite": {
+      "title": "PropertyInvite",
+      "description": "Pending email-based invitation allowing an admin to invite a user without exposing the users collection.",
+      "type": "object",
+      "properties": {
+        "propertyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "propertyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "staff", "owner", "tenant"]
+        },
+        "unitNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "propertyId",
+        "propertyName",
+        "email",
+        "role",
+        "unitNumber",
+        "invitedBy",
+        "invitedByName",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profile with bounded propertyIds index (no duplicated roles)."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Property root document with name, address, and branding."
+    },
+    "/properties/{propertyId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Canonical per-property membership and RBAC role record."
+    },
+    "/properties/{propertyId}/units/{unitId}": {
+      "schema": { "$ref": "#/entities/Unit" },
+      "description": "Units and monthly HOA dues schedule belonging to a property."
+    },
+    "/properties/{propertyId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Private maintenance tickets and complaints visible only to the creator and property management."
+    },
+    "/properties/{propertyId}/tickets/{ticketId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/TicketComment" },
+      "description": "Private chronological status updates and before/after work evidence posted by HOA admins or staff."
+    },
+    "/properties/{propertyId}/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/CommunityRequest" },
+      "description": "Community-visible HOA requests with optional polls created by residents."
+    },
+    "/properties/{propertyId}/requests/{requestId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Community discussion comments posted by any member of the property."
+    },
+    "/properties/{propertyId}/requests/{requestId}/votes/{voterUid}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "One-vote-per-member poll votes keyed by voterUid."
+    },
+    "/properties/{propertyId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Announcements and attached notices scoped to a property."
+    },
+    "/properties/{propertyId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "HOA dues payments (ingress) scoped to a property."
+    },
+    "/properties/{propertyId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Internal HOA expense entries used by staff/admin to build monthly financial reports."
+    },
+    "/properties/{propertyId}/financialReports/{reportId}": {
+      "schema": { "$ref": "#/entities/FinancialReport" },
+      "description": "Monthly income and expenses financial reports open to the community once published by staff/admin."
+    },
+    "/propertyInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/PropertyInvite" },
+      "description": "Email-addressed invitations for adding users to a property without exposing /users."
+    }
+  }
+}

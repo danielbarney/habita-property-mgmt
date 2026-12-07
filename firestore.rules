@@ -1,0 +1,1092 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function propertyPath(propertyId) {
+      return /databases/$(database)/documents/properties/$(propertyId);
+    }
+
+    function memberPath(propertyId, uid) {
+      return /databases/$(database)/documents/properties/$(propertyId)/members/$(uid);
+    }
+
+    function propertyExists(propertyId) {
+      return exists(propertyPath(propertyId));
+    }
+
+    function isPropertyMember(propertyId) {
+      return isVerifiedUser()
+        && propertyExists(propertyId)
+        && exists(memberPath(propertyId, request.auth.uid));
+    }
+
+    function getMemberData(propertyId) {
+      return get(memberPath(propertyId, request.auth.uid)).data;
+    }
+
+    function isPropertyAdmin(propertyId) {
+      return isPropertyMember(propertyId)
+        && getMemberData(propertyId).role == 'admin';
+    }
+
+    function isPropertyStaffOrAdmin(propertyId) {
+      return isPropertyMember(propertyId)
+        && getMemberData(propertyId).role in ['admin', 'staff'];
+    }
+
+    function isPaymentUnitMember(propertyId) {
+      return isPropertyMember(propertyId)
+        && (
+          existing().residentUid == request.auth.uid
+          || ('ownerUid' in existing() && existing().ownerUid == request.auth.uid)
+          || ('tenantUid' in existing() && existing().tenantUid == request.auth.uid)
+          || (
+            existing().unitNumber.size() > 0
+            && existing().unitNumber == getMemberData(propertyId).unitNumber
+          )
+        );
+    }
+
+    // Atomicity Guarantee for initial property creation or one-time demo seed batch.
+    // ONLY succeeds when the property document does NOT exist yet and is created in the same batch by request.auth.uid.
+    function isInitialPropertyBatch(propertyId) {
+      return isVerifiedUser()
+        && !exists(propertyPath(propertyId))
+        && existsAfter(propertyPath(propertyId))
+        && getAfter(propertyPath(propertyId)).data.createdBy == request.auth.uid;
+    }
+
+    function isValidStorageAttachment(att) {
+      return att is map
+        && att.keys().hasAll(['name', 'mimeType', 'size', 'url', 'storagePath'])
+        && att.keys().hasOnly(['name', 'mimeType', 'size', 'url', 'storagePath'])
+        && att.name is string && att.name.size() >= 1 && att.name.size() <= 180
+        && att.mimeType is string && att.mimeType.size() >= 3 && att.mimeType.size() <= 100
+        && att.size is number && att.size > 0 && att.size <= 10485760
+        && att.url is string && att.url.size() >= 10 && att.url.size() <= 2048 && att.url.matches('^https://.*')
+        && att.storagePath is string && att.storagePath.size() >= 10 && att.storagePath.size() <= 500 && att.storagePath.matches('^properties/.*');
+    }
+
+    function isValidLegacyAttachment(att) {
+      return att is map
+        && att.keys().hasAll(['name', 'mimeType', 'size', 'dataUrl'])
+        && att.keys().hasOnly(['name', 'mimeType', 'size', 'dataUrl'])
+        && att.name is string && att.name.size() >= 1 && att.name.size() <= 180
+        && att.mimeType is string && att.mimeType.size() >= 3 && att.mimeType.size() <= 100
+        && att.size is number && att.size >= 0 && att.size <= 500000
+        && att.dataUrl is string && att.dataUrl.size() >= 10 && att.dataUrl.size() <= 700000;
+    }
+
+    function isValidAttachment(att) {
+      return isValidStorageAttachment(att) || isValidLegacyAttachment(att);
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Synced verbatim with firebase-blueprint.json)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'propertyIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'propertyIds', 'phone', 'emergencyContactName', 'emergencyContactPhone', 'photoUrl', 'photoPath', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.propertyIds is list && data.propertyIds.size() <= 50
+        && (data.propertyIds.size() == 0 || (data.propertyIds[0] is string && data.propertyIds[0].size() <= 128))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 120))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 30))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048 && (data.photoUrl.size() == 0 || data.photoUrl.matches('^https://.*'))))
+        && (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 500 && (data.photoPath.size() == 0 || data.photoPath.matches('^users/.*'))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProperty(data) {
+      return data.keys().hasAll(['name', 'address', 'accentColor', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['name', 'address', 'accentColor', 'coverImage', 'coverImagePath', 'createdAt', 'createdBy'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 240
+        && data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2048 && (data.coverImage.size() == 0 || data.coverImage.matches('^https://.*') || data.coverImage.matches('^/.*'))))
+        && (!('coverImagePath' in data) || (data.coverImagePath is string && data.coverImagePath.size() <= 500 && (data.coverImagePath.size() == 0 || data.coverImagePath.matches('^properties/.*'))))
+        && data.createdAt is timestamp
+        && isValidId(data.createdBy);
+    }
+
+    function isValidMember(data, docUserId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'unitNumber', 'status', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'unitNumber', 'status', 'inviteId', 'joinedAt'])
+        && isValidId(data.uid) && data.uid == docUserId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && data.role is string && data.role in ['admin', 'staff', 'owner', 'tenant']
+        && data.unitNumber is string && data.unitNumber.size() <= 32
+        && data.status is string && data.status in ['active', 'invited']
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidUnit(data) {
+      return data.keys().hasAll(['unitNumber', 'floor', 'ownerUid', 'ownerName', 'ownerEmail', 'residentUid', 'residentName', 'residentEmail', 'monthlyHoaDues'])
+        && data.keys().hasOnly(['unitNumber', 'floor', 'ownerUid', 'ownerName', 'ownerEmail', 'ownerPhone', 'residentUid', 'residentName', 'residentEmail', 'residentPhone', 'monthlyHoaDues'])
+        && data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 32
+        && data.floor is number && data.floor >= -5 && data.floor <= 200
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 200
+        && (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 30))
+        && data.residentUid is string && (data.residentUid.size() == 0 || isValidId(data.residentUid))
+        && data.residentName is string && data.residentName.size() <= 120
+        && data.residentEmail is string && data.residentEmail.size() <= 200
+        && (!('residentPhone' in data) || (data.residentPhone is string && data.residentPhone.size() <= 30))
+        && (
+          (data.residentUid.size() == 0 && data.residentName.size() == 0 && data.residentEmail.size() == 0)
+          || (data.residentUid.size() > 0 && data.residentName.size() >= 1 && data.residentEmail.size() >= 3)
+        )
+        && data.monthlyHoaDues is number && data.monthlyHoaDues >= 0 && data.monthlyHoaDues <= 100000;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['requestType', 'title', 'description', 'category', 'priority', 'status', 'unitNumber', 'createdBy', 'createdByName', 'createdAt'])
+        && data.keys().hasOnly(['requestType', 'title', 'description', 'category', 'priority', 'status', 'unitNumber', 'createdBy', 'createdByName', 'attachment', 'beforePhoto', 'afterPhoto', 'latestComment', 'latestCommentBy', 'latestCommentAt', 'commentCount', 'createdAt'])
+        && data.requestType is string && data.requestType in ['maintenance', 'request', 'complaint']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.category is string && data.category in ['Plumbing', 'Electrical', 'HVAC', 'Common Areas', 'Noise & Conduct', 'Security', 'Amenities', 'General', 'Appliances']
+        && data.priority is string && data.priority in ['low', 'medium', 'high']
+        && data.status is string && data.status in ['open', 'in_progress', 'resolved']
+        && data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 32
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && (!('attachment' in data) || data.attachment == null || isValidAttachment(data.attachment))
+        && (!('beforePhoto' in data) || data.beforePhoto == null || isValidStorageAttachment(data.beforePhoto))
+        && (!('afterPhoto' in data) || data.afterPhoto == null || isValidStorageAttachment(data.afterPhoto))
+        && (!('latestComment' in data) || (data.latestComment is string && data.latestComment.size() <= 1000))
+        && (!('latestCommentBy' in data) || (data.latestCommentBy is string && data.latestCommentBy.size() >= 1 && data.latestCommentBy.size() <= 120))
+        && (!('latestCommentAt' in data) || data.latestCommentAt == null || data.latestCommentAt is timestamp)
+        && (!('commentCount' in data) || (data.commentCount is number && data.commentCount >= 0 && data.commentCount <= 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTicketComment(data) {
+      return data.keys().hasAll(['body', 'status', 'authorUid', 'authorName', 'authorRole', 'createdAt'])
+        && data.keys().hasOnly(['body', 'status', 'authorUid', 'authorName', 'authorRole', 'beforePhoto', 'afterPhoto', 'createdAt'])
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.status is string && data.status in ['open', 'in_progress', 'resolved']
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorRole is string && data.authorRole in ['admin', 'staff']
+        && (!('beforePhoto' in data) || data.beforePhoto == null || isValidStorageAttachment(data.beforePhoto))
+        && (!('afterPhoto' in data) || data.afterPhoto == null || isValidStorageAttachment(data.afterPhoto))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommunityRequest(data) {
+      return data.keys().hasAll(['title', 'description', 'category', 'status', 'unitNumber', 'createdBy', 'createdByName', 'pollEnabled', 'pollQuestion', 'pollOptions', 'createdAt'])
+        && data.keys().hasOnly(['title', 'description', 'category', 'status', 'unitNumber', 'createdBy', 'createdByName', 'attachment', 'pollEnabled', 'pollQuestion', 'pollOptions', 'commentCount', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.category is string && data.category in ['Amenities', 'Common Areas', 'Rules & Policy', 'Parking & Traffic', 'Security', 'Landscaping', 'Events & Community', 'General']
+        && data.status is string && data.status in ['open', 'in_progress', 'resolved']
+        && data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 32
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && (!('attachment' in data) || data.attachment == null || isValidStorageAttachment(data.attachment))
+        && data.pollEnabled is bool
+        && data.pollQuestion is string && data.pollQuestion.size() <= 200
+        && data.pollOptions is list && data.pollOptions.size() <= 6
+        && (
+          (!data.pollEnabled && data.pollOptions.size() == 0)
+          || (
+            data.pollEnabled
+            && data.pollQuestion.size() >= 1
+            && data.pollOptions.size() >= 2
+            && data.pollOptions[0] is string && data.pollOptions[0].size() >= 1 && data.pollOptions[0].size() <= 100
+            && data.pollOptions[1] is string && data.pollOptions[1].size() >= 1 && data.pollOptions[1].size() <= 100
+          )
+        )
+        && (!('commentCount' in data) || (data.commentCount is number && data.commentCount >= 0 && data.commentCount <= 10000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.keys().hasAll(['body', 'authorUid', 'authorName', 'authorRole', 'authorUnit', 'createdAt'])
+        && data.keys().hasOnly(['body', 'authorUid', 'authorName', 'authorRole', 'authorUnit', 'createdAt'])
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorRole is string && data.authorRole in ['admin', 'staff', 'owner', 'tenant']
+        && data.authorUnit is string && data.authorUnit.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPollVote(data, docVoterUid) {
+      return data.keys().hasAll(['voterUid', 'voterName', 'optionIndex', 'votedAt'])
+        && data.keys().hasOnly(['voterUid', 'voterName', 'optionIndex', 'votedAt'])
+        && isValidId(data.voterUid) && data.voterUid == docVoterUid
+        && data.voterName is string && data.voterName.size() >= 1 && data.voterName.size() <= 120
+        && data.optionIndex is int && data.optionIndex >= 0 && data.optionIndex < 6
+        && data.votedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'pinned', 'authorName', 'createdAt'])
+        && data.keys().hasOnly(['title', 'body', 'pinned', 'authorName', 'attachment', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && data.pinned is bool
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && (!('attachment' in data) || data.attachment == null || isValidAttachment(data.attachment))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['unitNumber', 'residentUid', 'amount', 'dueDate', 'status', 'paidAt'])
+        && data.keys().hasOnly(['unitNumber', 'residentUid', 'ownerUid', 'tenantUid', 'amount', 'dueDate', 'status', 'paidAt', 'receipt', 'receiptNote', 'receiptSubmittedAt', 'receiptSubmittedByName', 'reviewNote', 'reviewedByName', 'reviewedAt'])
+        && data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 32
+        && isValidId(data.residentUid)
+        && (!('ownerUid' in data) || (data.ownerUid is string && (data.ownerUid.size() == 0 || isValidId(data.ownerUid))))
+        && (!('tenantUid' in data) || (data.tenantUid is string && (data.tenantUid.size() == 0 || isValidId(data.tenantUid))))
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000
+        && data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status is string && data.status in ['paid', 'pending', 'overdue', 'in_review']
+        && (data.paidAt == null || data.paidAt is timestamp)
+        && (!('receipt' in data) || data.receipt == null || isValidStorageAttachment(data.receipt))
+        && (!('receiptNote' in data) || (data.receiptNote is string && data.receiptNote.size() <= 300))
+        && (!('receiptSubmittedAt' in data) || data.receiptSubmittedAt == null || data.receiptSubmittedAt is timestamp)
+        && (!('receiptSubmittedByName' in data) || (data.receiptSubmittedByName is string && data.receiptSubmittedByName.size() <= 120))
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 120))
+        && (!('reviewedAt' in data) || data.reviewedAt == null || data.reviewedAt is timestamp);
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['title', 'vendor', 'category', 'amount', 'date', 'notes', 'recordedBy', 'recordedByName', 'createdAt'])
+        && data.keys().hasOnly(['title', 'vendor', 'category', 'amount', 'date', 'notes', 'recordedBy', 'recordedByName', 'attachment', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.vendor is string && data.vendor.size() >= 1 && data.vendor.size() <= 120
+        && data.category is string && data.category in ['Maintenance & Repairs', 'Landscaping & Grounds', 'Utilities & Water', 'Building Insurance', 'Security & Access', 'Cleaning & Janitorial', 'Reserve Fund', 'Administration']
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.notes is string && data.notes.size() <= 1000
+        && isValidId(data.recordedBy)
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120
+        && (!('attachment' in data) || data.attachment == null || isValidAttachment(data.attachment))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFinancialReport(data) {
+      return data.keys().hasAll(['month', 'title', 'summary', 'status', 'ingressItems', 'egressItems', 'totalIngress', 'totalEgress', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'publishedAt', 'publishedByName'])
+        && data.keys().hasOnly(['month', 'title', 'summary', 'status', 'ingressItems', 'egressItems', 'openingBalance', 'totalIngress', 'totalEgress', 'closingBalance', 'attachment', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'publishedAt', 'publishedByName'])
+        && data.month is string && data.month.size() == 7 && data.month.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() <= 2000
+        && data.status is string && data.status in ['draft', 'published']
+        && data.ingressItems is list && data.ingressItems.size() <= 50
+        && data.egressItems is list && data.egressItems.size() <= 50
+        && (!('openingBalance' in data) || (data.openingBalance is number && data.openingBalance >= -10000000 && data.openingBalance <= 10000000))
+        && data.totalIngress is number && data.totalIngress >= 0 && data.totalIngress <= 10000000
+        && data.totalEgress is number && data.totalEgress >= 0 && data.totalEgress <= 10000000
+        && (!('closingBalance' in data) || (data.closingBalance is number && data.closingBalance >= -20000000 && data.closingBalance <= 20000000))
+        && (!('attachment' in data) || data.attachment == null || isValidStorageAttachment(data.attachment))
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.publishedAt == null || data.publishedAt is timestamp)
+        && data.publishedByName is string && data.publishedByName.size() <= 120;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['propertyId', 'propertyName', 'email', 'role', 'unitNumber', 'invitedBy', 'invitedByName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['propertyId', 'propertyName', 'email', 'role', 'unitNumber', 'invitedBy', 'invitedByName', 'status', 'createdAt'])
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role is string && data.role in ['admin', 'staff', 'owner', 'tenant']
+        && data.unitNumber is string && data.unitNumber.size() <= 32
+        && isValidId(data.invitedBy)
+        && data.invitedByName is string && data.invitedByName.size() >= 1 && data.invitedByName.size() <= 120
+        && data.status is string && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp;
+    }
+
+    // Helper verifying an atomic invite acceptance inside a writeBatch
+    function isValidInviteAcceptance(propertyId, userId) {
+      return userId == request.auth.uid
+        && 'inviteId' in incoming()
+        && incoming().status == 'active'
+        && incoming().email == request.auth.token.email.lower()
+        && exists(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId))
+        && get(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.propertyId == propertyId
+        && get(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.email == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.status == 'pending'
+        && get(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.role == incoming().role
+        && get(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.unitNumber == incoming().unitNumber
+        && getAfter(/databases/$(database)/documents/propertyInvites/$(incoming().inviteId)).data.status == 'accepted';
+    }
+
+    // =========================================================================
+    // 1. /users/{userId} — Strict Owner-Only PII Isolation
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'emergencyContactName', 'emergencyContactPhone', 'photoUrl', 'photoPath', 'propertyIds', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. /propertyInvites/{inviteId} — PII-Safe Email Invitation Registry
+    // =========================================================================
+    match /propertyInvites/{inviteId} {
+      allow get: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (
+          existing().email == request.auth.token.email.lower()
+          || isPropertyAdmin(existing().propertyId)
+        );
+
+      allow list: if isVerifiedUser()
+        && (
+          existing().email == request.auth.token.email.lower()
+          || isPropertyAdmin(existing().propertyId)
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().invitedBy == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && isPropertyAdmin(incoming().propertyId);
+
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && existing().status == 'pending'
+        && incoming().propertyId == existing().propertyId
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().unitNumber == existing().unitNumber
+        && incoming().invitedBy == existing().invitedBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Invitee atomically accepts invitation
+          (
+            existing().email == request.auth.token.email.lower()
+            && incoming().status == 'accepted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            && existsAfter(memberPath(existing().propertyId, request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (
+          isPropertyAdmin(existing().propertyId)
+          || existing().email == request.auth.token.email.lower()
+        );
+    }
+
+    // =========================================================================
+    // 3. /properties/{propertyId} — Strict Path-Based Multi-Tenant Root
+    // =========================================================================
+    match /properties/{propertyId} {
+      allow get: if isVerifiedUser() && isValidId(propertyId) && isPropertyMember(propertyId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(propertyId)
+        && isValidProperty(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(memberPath(propertyId, request.auth.uid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(propertyId)
+        && isValidProperty(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && isPropertyAdmin(propertyId)
+        && (
+          // Action: Update branding, cover photo & settings
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'accentColor', 'coverImage', 'coverImagePath'])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(propertyId) && isPropertyAdmin(propertyId);
+
+      // -----------------------------------------------------------------------
+      // 3a. /properties/{propertyId}/members/{userId}
+      // -----------------------------------------------------------------------
+      match /members/{userId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(userId)
+          && propertyExists(propertyId)
+          && (userId == request.auth.uid || isPropertyStaffOrAdmin(propertyId));
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isPropertyStaffOrAdmin(propertyId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidMember(incoming(), userId)
+          && incoming().joinedAt == request.time
+          && (
+            (isInitialPropertyBatch(propertyId) && incoming().role == 'admin')
+            || isValidInviteAcceptance(propertyId, userId)
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(userId)
+          && isValidMember(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            // Action: Property Admin updates role, unitNumber, or status
+            (
+              isPropertyAdmin(propertyId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'unitNumber', 'status'])
+            )
+            // Action: Invited member activates their own membership without changing role
+            || (
+              userId == request.auth.uid
+              && existing().status == 'invited'
+              && incoming().status == 'active'
+              && incoming().role == existing().role
+              && incoming().unitNumber == existing().unitNumber
+              && incoming().email == existing().email
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            )
+            // Action: Member syncs their own display name and phone from their profile (cannot modify role, unitNumber, email, or status)
+            || (
+              userId == request.auth.uid
+              && incoming().role == existing().role
+              && incoming().unitNumber == existing().unitNumber
+              && incoming().email == existing().email
+              && incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(userId)
+          && isPropertyAdmin(propertyId)
+          && (userId != request.auth.uid || !existsAfter(propertyPath(propertyId)));
+      }
+
+      // -----------------------------------------------------------------------
+      // 3b. /properties/{propertyId}/units/{unitId}
+      // -----------------------------------------------------------------------
+      match /units/{unitId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(unitId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (
+              isPropertyMember(propertyId)
+              && (
+                ('ownerUid' in existing() && existing().ownerUid == request.auth.uid)
+                || existing().residentUid == request.auth.uid
+                || (
+                  existing().unitNumber.size() > 0
+                  && existing().unitNumber == getMemberData(propertyId).unitNumber
+                )
+              )
+            )
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (
+              isPropertyMember(propertyId)
+              && (
+                ('ownerUid' in existing() && existing().ownerUid == request.auth.uid)
+                || existing().residentUid == request.auth.uid
+                || (
+                  existing().unitNumber.size() > 0
+                  && existing().unitNumber == getMemberData(propertyId).unitNumber
+                )
+              )
+            )
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(unitId)
+          && isValidUnit(incoming())
+          && (
+            isInitialPropertyBatch(propertyId)
+            || (
+              isPropertyAdmin(propertyId)
+              && exists(memberPath(propertyId, incoming().ownerUid))
+              && (incoming().residentUid.size() == 0 || exists(memberPath(propertyId, incoming().residentUid)))
+            )
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(unitId)
+          && isValidUnit(incoming())
+          && isPropertyAdmin(propertyId)
+          && exists(memberPath(propertyId, incoming().ownerUid))
+          && (incoming().residentUid.size() == 0 || exists(memberPath(propertyId, incoming().residentUid)))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['unitNumber', 'floor', 'ownerUid', 'ownerName', 'ownerEmail', 'ownerPhone', 'residentUid', 'residentName', 'residentEmail', 'residentPhone', 'monthlyHoaDues', 'monthlyRent', 'status']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(unitId)
+          && isPropertyAdmin(propertyId);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3c. /properties/{propertyId}/tickets/{ticketId} — Private Maintenance & Complaints
+      // -----------------------------------------------------------------------
+      match /tickets/{ticketId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(ticketId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (isPropertyMember(propertyId) && existing().createdBy == request.auth.uid)
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (isPropertyMember(propertyId) && existing().createdBy == request.auth.uid)
+          );
+
+        // Property members can create maintenance/complaint tickets
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(ticketId)
+          && isValidTicket(incoming())
+          && incoming().requestType in ['maintenance', 'complaint']
+          && (!('attachment' in incoming()) || incoming().attachment == null || isValidStorageAttachment(incoming().attachment))
+          && !('beforePhoto' in incoming())
+          && !('afterPhoto' in incoming())
+          && incoming().createdAt == request.time
+          && incoming().createdBy == request.auth.uid
+          && incoming().status == 'open'
+          && !('latestComment' in incoming())
+          && !('latestCommentBy' in incoming())
+          && !('latestCommentAt' in incoming())
+          && (!('commentCount' in incoming()) || incoming().commentCount == 0)
+          && isPropertyMember(propertyId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(ticketId)
+          && isValidTicket(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && (
+            // Tier 1: Property Admin can update status, priority, before/after work evidence, and status comments (including on resolved tickets)
+            (
+              isPropertyAdmin(propertyId)
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'beforePhoto', 'afterPhoto', 'commentCount'])
+                || (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'beforePhoto', 'afterPhoto', 'latestComment', 'latestCommentBy', 'latestCommentAt', 'commentCount'])
+                  && incoming().latestCommentAt == request.time
+                )
+              )
+            )
+            // Tier 2: Staff can triage, attach evidence photos, and comment on non-resolved tickets (Terminal State Lock on resolved)
+            || (
+              isPropertyStaffOrAdmin(propertyId)
+              && existing().status != 'resolved'
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'beforePhoto', 'afterPhoto', 'commentCount'])
+                || (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'beforePhoto', 'afterPhoto', 'latestComment', 'latestCommentBy', 'latestCommentAt', 'commentCount'])
+                  && incoming().latestCommentAt == request.time
+                )
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(ticketId)
+          && isPropertyAdmin(propertyId);
+
+        // ---------------------------------------------------------------------
+        // 3c-i. /properties/{propertyId}/tickets/{ticketId}/comments/{commentId}
+        // ---------------------------------------------------------------------
+        match /comments/{commentId} {
+          allow get: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(ticketId)
+            && isValidId(commentId)
+            && (
+              isPropertyStaffOrAdmin(propertyId)
+              || (
+                isPropertyMember(propertyId)
+                && exists(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId))
+                && get(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId)).data.createdBy == request.auth.uid
+              )
+            );
+
+          allow list: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(ticketId)
+            && (
+              isPropertyStaffOrAdmin(propertyId)
+              || (
+                isPropertyMember(propertyId)
+                && exists(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId))
+                && get(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId)).data.createdBy == request.auth.uid
+              )
+            );
+
+          allow create: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(ticketId)
+            && isValidId(commentId)
+            && isValidTicketComment(incoming())
+            && incoming().authorUid == request.auth.uid
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId))
+            && (
+              (
+                isPropertyAdmin(propertyId)
+                && incoming().authorRole == 'admin'
+              )
+              || (
+                isPropertyStaffOrAdmin(propertyId)
+                && incoming().authorRole == getMemberData(propertyId).role
+                && get(/databases/$(database)/documents/properties/$(propertyId)/tickets/$(ticketId)).data.status != 'resolved'
+              )
+            );
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(ticketId)
+            && isValidId(commentId)
+            && isPropertyAdmin(propertyId);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3c-b. /properties/{propertyId}/requests/{requestId} — Community Requests & Polls
+      // -----------------------------------------------------------------------
+      match /requests/{requestId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(requestId)
+          && isPropertyMember(propertyId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isPropertyMember(propertyId);
+
+        // Property members can create community requests (with optional poll)
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(requestId)
+          && isValidCommunityRequest(incoming())
+          && incoming().createdAt == request.time
+          && incoming().createdBy == request.auth.uid
+          && incoming().status == 'open'
+          && (!('commentCount' in incoming()) || incoming().commentCount == 0)
+          && isPropertyMember(propertyId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(requestId)
+          && isValidCommunityRequest(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().pollEnabled == existing().pollEnabled
+          && incoming().pollQuestion == existing().pollQuestion
+          && incoming().pollOptions == existing().pollOptions
+          && (
+            // Tier 1: Property Admin can update status (including reopening resolved requests)
+            (
+              isPropertyAdmin(propertyId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            )
+            // Tier 2: Staff can update status on non-resolved requests
+            || (
+              isPropertyStaffOrAdmin(propertyId)
+              && existing().status != 'resolved'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            )
+            // Tier 3: Any property member updates commentCount alongside creating/deleting a comment
+            || (
+              isPropertyMember(propertyId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(requestId)
+          && isPropertyAdmin(propertyId);
+
+        // Community discussion comments (open to all property members)
+        match /comments/{commentId} {
+          allow get: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(commentId)
+            && isPropertyMember(propertyId);
+
+          allow list: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isPropertyMember(propertyId);
+
+          allow create: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(commentId)
+            && isValidCommunityComment(incoming())
+            && incoming().authorUid == request.auth.uid
+            && incoming().createdAt == request.time
+            && isPropertyMember(propertyId)
+            && incoming().authorRole == getMemberData(propertyId).role
+            && exists(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId));
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(commentId)
+            && (
+              isPropertyAdmin(propertyId)
+              || (isPropertyMember(propertyId) && existing().authorUid == request.auth.uid)
+            );
+        }
+
+        // One-vote-per-member poll votes keyed by voterUid
+        match /votes/{voterUid} {
+          allow get: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(voterUid)
+            && isPropertyMember(propertyId);
+
+          allow list: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isPropertyMember(propertyId);
+
+          allow create: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(voterUid)
+            && voterUid == request.auth.uid
+            && isValidPollVote(incoming(), voterUid)
+            && incoming().votedAt == request.time
+            && isPropertyMember(propertyId)
+            && exists(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId))
+            && get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.pollEnabled == true
+            && get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.status != 'resolved'
+            && incoming().optionIndex < get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.pollOptions.size();
+
+          allow update: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(voterUid)
+            && voterUid == request.auth.uid
+            && isValidPollVote(incoming(), voterUid)
+            && incoming().voterUid == existing().voterUid
+            && incoming().votedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['optionIndex', 'votedAt', 'voterName'])
+            && isPropertyMember(propertyId)
+            && exists(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId))
+            && get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.pollEnabled == true
+            && get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.status != 'resolved'
+            && incoming().optionIndex < get(/databases/$(database)/documents/properties/$(propertyId)/requests/$(requestId)).data.pollOptions.size();
+
+          allow delete: if isVerifiedUser()
+            && isValidId(propertyId)
+            && isValidId(requestId)
+            && isValidId(voterUid)
+            && (
+              isPropertyAdmin(propertyId)
+              || (isPropertyMember(propertyId) && voterUid == request.auth.uid)
+            );
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3d. /properties/{propertyId}/announcements/{announcementId}
+      // -----------------------------------------------------------------------
+      match /announcements/{announcementId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(announcementId)
+          && isPropertyMember(propertyId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isPropertyMember(propertyId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(announcementId)
+          && isValidAnnouncement(incoming())
+          && (!('attachment' in incoming()) || incoming().attachment == null || isValidStorageAttachment(incoming().attachment))
+          && incoming().createdAt == request.time
+          && (isPropertyStaffOrAdmin(propertyId) || isInitialPropertyBatch(propertyId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(announcementId)
+          && isValidAnnouncement(incoming())
+          && incoming().authorName == existing().authorName
+          && incoming().createdAt == existing().createdAt
+          && isPropertyStaffOrAdmin(propertyId)
+          && (
+            // Action: Toggle pin or edit announcement body
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'pinned'])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(announcementId)
+          && isPropertyStaffOrAdmin(propertyId);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3e. /properties/{propertyId}/payments/{paymentId} — HOA Dues (Ingress)
+      // -----------------------------------------------------------------------
+      match /payments/{paymentId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(paymentId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || isPaymentUnitMember(propertyId)
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || isPaymentUnitMember(propertyId)
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(paymentId)
+          && isValidPayment(incoming())
+          && incoming().status in ['paid', 'pending', 'overdue']
+          && (incoming().paidAt == null || incoming().paidAt == request.time)
+          && (isPropertyStaffOrAdmin(propertyId) || isInitialPropertyBatch(propertyId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(paymentId)
+          && isValidPayment(incoming())
+          && incoming().unitNumber == existing().unitNumber
+          && incoming().residentUid == existing().residentUid
+          && (!('ownerUid' in existing()) || incoming().ownerUid == existing().ownerUid)
+          && (!('tenantUid' in existing()) || incoming().tenantUid == existing().tenantUid)
+          && incoming().amount == existing().amount
+          && incoming().dueDate == existing().dueDate
+          && (incoming().paidAt == null || incoming().paidAt == request.time || incoming().paidAt == existing().paidAt)
+          && (
+            // Tier 1: Property Admin can reconcile or review any HOA dues status (including reversing paid)
+            (
+              isPropertyAdmin(propertyId)
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt'])
+                || (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'reviewNote', 'reviewedByName', 'reviewedAt'])
+                  && incoming().reviewedAt == request.time
+                )
+              )
+            )
+            // Tier 2: Staff can reconcile or review unpaid HOA assessments (Terminal State Lock on paid)
+            || (
+              isPropertyStaffOrAdmin(propertyId)
+              && existing().status != 'paid'
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt'])
+                || (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'reviewNote', 'reviewedByName', 'reviewedAt'])
+                  && incoming().reviewedAt == request.time
+                )
+              )
+            )
+            // Tier 3: Unit member (owner or tenant) submits a SPEI wire-transfer receipt for pending/overdue/in_review payment (cannot self-approve to paid)
+            || (
+              isPaymentUnitMember(propertyId)
+              && existing().status in ['pending', 'overdue', 'in_review']
+              && incoming().status == 'in_review'
+              && incoming().paidAt == null
+              && 'receipt' in incoming()
+              && incoming().receipt != null
+              && isValidStorageAttachment(incoming().receipt)
+              && incoming().receiptSubmittedAt == request.time
+              && (!('reviewNote' in incoming()) || incoming().reviewNote == '')
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receipt', 'receiptNote', 'receiptSubmittedAt', 'receiptSubmittedByName', 'reviewNote'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(paymentId)
+          && isPropertyAdmin(propertyId);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3f. /properties/{propertyId}/expenses/{expenseId} — Internal HOA Expenses (Staff/Admin)
+      // -----------------------------------------------------------------------
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(expenseId)
+          && isPropertyStaffOrAdmin(propertyId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isPropertyStaffOrAdmin(propertyId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming())
+          && (!('attachment' in incoming()) || incoming().attachment == null || isValidStorageAttachment(incoming().attachment))
+          && incoming().createdAt == request.time
+          && (
+            isInitialPropertyBatch(propertyId)
+            || (isPropertyStaffOrAdmin(propertyId) && incoming().recordedBy == request.auth.uid)
+          );
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(expenseId)
+          && isPropertyAdmin(propertyId);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3g. /properties/{propertyId}/financialReports/{reportId} — Monthly Income & Expenses Reports
+      // -----------------------------------------------------------------------
+      match /financialReports/{reportId} {
+        allow get: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(reportId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (isPropertyMember(propertyId) && existing().status == 'published')
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidId(propertyId)
+          && (
+            isPropertyStaffOrAdmin(propertyId)
+            || (isPropertyMember(propertyId) && existing().status == 'published')
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(reportId)
+          && isPropertyStaffOrAdmin(propertyId)
+          && isValidFinancialReport(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'draft' && incoming().publishedAt == null)
+            || (incoming().status == 'published' && incoming().publishedAt == request.time)
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(reportId)
+          && isPropertyStaffOrAdmin(propertyId)
+          && isValidFinancialReport(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'draft' && incoming().publishedAt == null)
+            || (
+              incoming().status == 'published'
+              && (incoming().publishedAt == request.time || incoming().publishedAt == existing().publishedAt)
+            )
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly(['month', 'title', 'summary', 'status', 'ingressItems', 'egressItems', 'openingBalance', 'totalIngress', 'totalEgress', 'closingBalance', 'attachment', 'updatedAt', 'publishedAt', 'publishedByName']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(propertyId)
+          && isValidId(reportId)
+          && (
+            isPropertyAdmin(propertyId)
+            || (isPropertyStaffOrAdmin(propertyId) && existing().status == 'draft')
+          );
+      }
+    }
+  }
+}
