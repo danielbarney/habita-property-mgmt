@@ -112,6 +112,30 @@ export interface AnalyticsEventMap {
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
+let activeAnalyticsContext: {
+  role: Role | null;
+  propertyId: string | null;
+} = {
+  role: null,
+  propertyId: null,
+};
+
+function extractPropertyIdFromPath(pathname: string): string | null {
+  const match = pathname.trim().match(/^\/p\/([^/]+)(?:\/|$)/);
+  return match?.[1] ?? null;
+}
+
+function getContextEventParams(): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (activeAnalyticsContext.role) {
+    params.user_role = activeAnalyticsContext.role;
+  }
+  if (activeAnalyticsContext.propertyId) {
+    params.property_id = activeAnalyticsContext.propertyId;
+  }
+  return params;
+}
+
 function resolveAnalytics(): Promise<Analytics | null> {
   if (typeof window === 'undefined' || isUsingFirebaseEmulators) {
     return Promise.resolve(null);
@@ -172,25 +196,56 @@ export function inferAttachmentSection(storagePath?: string): AnalyticsAttachmen
   }
 }
 
+const DEFAULT_PAGE_TITLE = 'Habita Property';
+
+const ROUTE_PAGE_TITLES: Record<string, string> = {
+  '/': 'Mis Propiedades — Habita Property',
+  '/profile': 'Perfil — Habita Property',
+  '/p/:propertyId': 'Resumen — Habita Property',
+  '/p/:propertyId/dashboard': 'Resumen — Habita Property',
+  '/p/:propertyId/units': 'Unidades — Habita Property',
+  '/p/:propertyId/tickets': 'Mantenimiento y Quejas — Habita Property',
+  '/p/:propertyId/requests': 'Solicitudes — Habita Property',
+  '/p/:propertyId/announcements': 'Avisos — Habita Property',
+  '/p/:propertyId/payments': 'Cuotas — Habita Property',
+  '/p/:propertyId/finance': 'Finanzas — Habita Property',
+  '/p/:propertyId/members': 'Miembros — Habita Property',
+  '/p/:propertyId/settings': 'Configuración de Propiedad — Habita Property',
+  '/p/:propertyId/profile': 'Configuración de Perfil — Habita Property',
+};
+
 /**
  * Normalizes dynamic property routes (`/p/<id>/finance` -> `/p/:propertyId/finance`)
  * so GA4 aggregates page metrics across all communities.
  */
 export function normalizeAnalyticsPath(pathname: string): string {
-  const clean = pathname.trim() || '/';
-  return clean.replace(/^\/p\/[^/]+(\/|$)/, '/p/:propertyId$1');
+  const trimmed = pathname.trim() || '/';
+  const withoutTrailingSlash =
+    trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : trimmed;
+  return withoutTrailingSlash.replace(/^\/p\/[^/]+(\/|$)/, '/p/:propertyId$1');
+}
+
+export function getAnalyticsPageTitle(normalizedPath: string): string {
+  return ROUTE_PAGE_TITLES[normalizedPath] ?? DEFAULT_PAGE_TITLE;
 }
 
 export function setAnalyticsUserContext(context: {
   role?: Role | null;
   propertyId?: string | null;
 }): void {
+  const nextRole = context.role ?? null;
+  const nextPropertyId = context.propertyId ?? null;
+  activeAnalyticsContext = {
+    role: nextRole,
+    propertyId: nextPropertyId,
+  };
+
   void resolveAnalytics().then((analytics) => {
     if (!analytics) return;
     try {
       setUserProperties(analytics, {
-        user_role: context.role ?? null,
-        property_id: context.propertyId ?? null,
+        user_role: nextRole,
+        property_id: nextPropertyId,
       });
     } catch {
       // Never block UI on analytics failures
@@ -200,13 +255,28 @@ export function setAnalyticsUserContext(context: {
 
 export function trackPageView(pathname: string): void {
   const normalizedPath = normalizeAnalyticsPath(pathname);
+  const pageTitle = getAnalyticsPageTitle(normalizedPath);
+  const routePropertyId = extractPropertyIdFromPath(pathname);
+
+  if (typeof document !== 'undefined') {
+    document.title = pageTitle;
+  }
+
+  const eventParams: Record<string, string> = {
+    page_path: normalizedPath,
+    page_title: pageTitle,
+  };
+  if (routePropertyId) {
+    eventParams.property_id = routePropertyId;
+    if (activeAnalyticsContext.propertyId === routePropertyId && activeAnalyticsContext.role) {
+      eventParams.user_role = activeAnalyticsContext.role;
+    }
+  }
+
   void resolveAnalytics().then((analytics) => {
     if (!analytics) return;
     try {
-      logEvent(analytics, 'page_view', {
-        page_path: normalizedPath,
-        page_title: typeof document !== 'undefined' ? document.title : 'Habita Property',
-      });
+      logEvent(analytics, 'page_view', eventParams);
     } catch {
       // Never block UI on analytics failures
     }
@@ -217,10 +287,15 @@ export function trackEvent<K extends keyof AnalyticsEventMap>(
   eventName: K,
   params: AnalyticsEventMap[K]
 ): void {
+  const eventParams: Record<string, unknown> = {
+    ...getContextEventParams(),
+    ...(params as Record<string, unknown>),
+  };
+
   void resolveAnalytics().then((analytics) => {
     if (!analytics) return;
     try {
-      logEvent(analytics, eventName as string, params as Record<string, unknown>);
+      logEvent(analytics, eventName as string, eventParams);
     } catch {
       // Never block UI on analytics failures
     }

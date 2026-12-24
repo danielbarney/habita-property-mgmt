@@ -151,9 +151,10 @@ export const PropertyProvider: React.FC<{
   const isStaffOrAdmin = role === 'admin' || role === 'staff';
 
   useEffect(() => {
-    if (propertyId && role) {
-      setAnalyticsUserContext({ role, propertyId });
-    }
+    setAnalyticsUserContext({ role, propertyId: propertyId || null });
+    return () => {
+      setAnalyticsUserContext({ role: null, propertyId: null });
+    };
   }, [propertyId, role]);
 
   const contextValue = useMemo<PropertyContextValue>(
